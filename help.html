@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Help &amp; complaints – TimeCredit</title>
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body data-root="">
+
+<section class="section">
+  <div class="container">
+    <div class="eyebrow">Help</div>
+    <h1>Help &amp; complaints</h1>
+    <p class="muted">Answers to common questions, and a form to raise a complaint.</p>
+
+    <div class="grid grid-2" style="margin-top:28px;align-items:start">
+      <div class="faq">
+        <h2>Frequently asked questions</h2>
+        <details open><summary>How are credits calculated?</summary><p>Credits earned = amount paid early (RM) &times; days paid early. 1,000 credits = RM1. Paying RM5,000 ten days early earns 50,000 TC (RM50), and the supplier receives RM4,950.</p></details>
+        <details><summary>How many credits do I need for extra time?</summary><p>Credits needed = invoice amount (RM) &times; extension days. Ten extra days on RM5,000 needs 50,000 TC.</p></details>
+        <details><summary>Why can't I use credits with the supplier that gave them?</summary><p>Credits are funded by the supplier you paid early. Using them with that same supplier would just hand its own reward back, so credits only work with other participating suppliers.</p></details>
+        <details><summary>When is an extension approved instantly?</summary><p>When the days and invoice amount are within your 12-month agreement with that supplier, and the supplier hasn't reached its total extension cap. Otherwise the request goes to the supplier to approve or decline. While it waits, the credits are held so you can't spend them twice.</p></details>
+        <details><summary>Why was my request blocked?</summary><p>Requests are blocked if there's no active agreement with that supplier, if you don't have enough usable credits, or if the credits are worth RM5 or less (the minimum fee).</p></details>
+        <details><summary>What is the cash check?</summary><p>Before you pay early, we project your balance day by day until the invoice's original due date, taking off bills and adding customer payments you've marked as confirmed. Red means you'd go below RM0; amber means you'd drop below your safety buffer. It only advises: you can still continue.</p></details>
+        <details><summary>Can I pay only part of an invoice early?</summary><p>Yes, if your agreement with that supplier accepts partial early payments. You earn credits on the part you pay; the rest stays in Payables with its original due date.</p></details>
+        <details><summary>Can I cash out my credits?</summary><p>SMEs can't. Suppliers can keep credits or cash them out to their bank, and cashed-out credits are cancelled.</p></details>
+        <details><summary>Is TimeCredit a lender?</summary><p>No. <span id="disc-inline"></span></p></details>
+      </div>
+
+      <div id="complaints">
+        <div class="card">
+          <h2>Make a complaint</h2>
+          <p class="muted small">Tell us what went wrong with an early payment, extension, credits, fees, an agreement or your data. We'll give you a reference number so you can follow up.</p>
+          <form id="cform" novalidate>
+            <div class="grid grid-2" style="gap:0 16px">
+              <div class="field"><label for="c-name">Your name</label><input id="c-name" type="text" required></div>
+              <div class="field"><label for="c-biz">Business name</label><input id="c-biz" type="text" required></div>
+            </div>
+            <div class="field"><label for="c-email">Email</label><input id="c-email" type="email" required><div class="hint">Use a made-up address in this demo, e.g. name@example.demo</div></div>
+            <div class="grid grid-2" style="gap:0 16px">
+              <div class="field"><label for="c-cat">About</label>
+                <select id="c-cat" required>
+                  <option value="">Choose&hellip;</option>
+                  <option>Early payment</option><option>Extension request</option><option>Credits balance</option>
+                  <option>Fees</option><option>Supplier agreement</option><option>Account or personal data</option><option>Other</option>
+                </select></div>
+              <div class="field"><label for="c-ref">Invoice or reference (optional)</label><input id="c-ref" type="text" placeholder="e.g. SS-4471"></div>
+            </div>
+            <div class="field"><label for="c-desc">What happened?</label><textarea id="c-desc" required></textarea></div>
+            <div class="field"><label for="c-want">What would you like us to do?</label><textarea id="c-want" style="min-height:70px"></textarea></div>
+            <div class="field"><label class="check"><input type="checkbox" id="c-consent" required> I agree that TimeCredit may use these details to look into my complaint, as described in the <a href="privacy.html">Privacy notice</a>.</label></div>
+            <div id="c-err" class="alert danger hidden" style="margin-bottom:12px"></div>
+            <button class="btn block" type="submit">Submit complaint</button>
+          </form>
+          <div id="c-done" class="hidden"></div>
+        </div>
+        <div class="disclosure-box" style="margin-top:16px" id="disc"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="assets/js/util.js"></script>
+<script src="assets/js/rules.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>
+  TC.ui.publicPage('help');
+  document.getElementById('disc').textContent = TC.ui.DISCLOSURE;
+  document.getElementById('disc-inline').textContent = TC.ui.DISCLOSURE;
+
+  const me = TC.store.current();
+  if (me) {
+    document.getElementById('c-biz').value = me.name;
+    document.getElementById('c-name').value = me.contact || '';
+    document.getElementById('c-email').value = me.email || '';
+  }
+  if (location.hash === '#complaints') document.getElementById('c-name').focus();
+
+  document.getElementById('cform').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = (id) => document.getElementById(id).value.trim();
+    const missing = [];
+    if (!v('c-name')) missing.push('your name');
+    if (!v('c-biz')) missing.push('business name');
+    if (!/^\S+@\S+\.\S+$/.test(v('c-email'))) missing.push('a valid email');
+    if (!v('c-cat')) missing.push('what it’s about');
+    if (v('c-desc').length < 10) missing.push('what happened (at least 10 characters)');
+    if (!document.getElementById('c-consent').checked) missing.push('your consent');
+    const err = document.getElementById('c-err');
+    if (missing.length) { err.textContent = 'Please add ' + missing.join(', ') + '.'; err.classList.remove('hidden'); return; }
+    err.classList.add('hidden');
+    const ref = 'TC-C-' + Math.floor(100000 + Math.random() * 900000);
+    const db = TC.store.db();
+    db.complaints.push({ ref, at: new Date().toISOString(), name: v('c-name'), business: v('c-biz'), email: v('c-email'), category: v('c-cat'), invoiceRef: v('c-ref'), description: v('c-desc'), wanted: v('c-want') });
+    TC.store.save();
+    document.getElementById('cform').classList.add('hidden');
+    const done = document.getElementById('c-done');
+    done.classList.remove('hidden');
+    done.innerHTML = `<div class="alert ok"><b>Complaint received.</b> Your reference number is <b>${ref}</b>.</div>
+      <p style="margin-top:14px">Keep this number. We'll acknowledge your complaint, look into it with the business involved, and tell you the outcome.</p>
+      <p class="muted small">Demo: nothing was sent. The complaint is saved only in this browser.</p>
+      <button class="btn secondary" onclick="location.reload()">Make another complaint</button>`;
+  });
+</script>
+</body>
+</html>

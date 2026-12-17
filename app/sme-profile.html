@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SME profile – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main" id="main" style="max-width:960px"></main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/cashcheck.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script src="../assets/js/charts.js"></script>
+<script>
+const me = TC.ui.appPage({ role: 'supplier', active: 'agreements' });
+const S = TC.store, u = TC.util, ui = TC.ui;
+const main = document.getElementById('main');
+const T = u.todayISO();
+const sme = S.biz(u.qs('id'));
+const a = sme && S.agreementBetween(sme.id, me.id);
+
+if (!sme || sme.type !== 'sme' || !a) {
+  main.innerHTML = '<div class="empty" style="padding:60px">You can see an SME’s profile once they request an agreement with you. <a href="supplier-dashboard.html">Back to dashboard</a></div>';
+} else {
+  const invs = S.invoicesForSme(sme.id).filter((i) => i.confirmed && !i.rejected);
+  const mine = invs.filter((i) => i.supplierId === me.id);
+  const pays = invs.flatMap((i) => i.payments.map((p) => Object.assign({ inv: i }, p)));
+  const exts = invs.flatMap((i) => i.extensions.map((x) => Object.assign({ inv: i }, x)));
+  const paidInFull = invs.filter((i) => S.remaining(i) <= 0).length;
+  const overdue = invs.filter((i) => S.remaining(i) > 0 && i.dueDate < T).length;
+  const avgEarly = pays.length ? Math.round(pays.reduce((n, p) => n + p.daysEarly, 0) / pays.length) : 0;
+  const shares = sme.plan !== 'free' && a.shareCashflow && sme.shareCashflow !== false;
+
+  let cash = '';
+  if (shares) {
+    const cc = TC.cashCheck.run({ cash: sme.cash, payment: 0, today: T, endDate: u.addDays(T, 30), buffer: sme.safetyBuffer, events: S.cashEvents(sme.id, null) });
+    cash = `<div class="grid grid-3"><div><div class="stat-label">Cash today</div><div class="stat-value">${u.fmtRM(sme.cash, { dec: 0 })}</div></div>
+      <div><div class="stat-label">Lowest in next 30 days</div><div class="stat-value" style="color:${cc.lowest < 0 ? 'var(--red)' : 'inherit'}">${u.fmtRM(cc.lowest, { dec: 0 })}</div></div>
+      <div><div class="stat-label">Safety buffer</div><div class="stat-value">${u.fmtRM(sme.safetyBuffer, { dec: 0 })}</div></div></div>
+      <div class="chart" style="margin-top:12px">${TC.charts.line(cc.series, { buffer: sme.safetyBuffer })}</div>`;
+  } else {
+    cash = `<div class="empty">${sme.plan === 'free' ? 'Cash-flow data is only shared by SMEs on paid plans.' : 'This SME hasn’t consented to share cash-flow data.'}</div>`;
+  }
+
+  main.innerHTML = `
+    <div class="page-head"><div class="breadcrumb"><a href="agreement.html?id=${a.id}">← Agreement</a></div>
+      <h1>${u.esc(sme.name)}${ui.demoTag(sme)}</h1>
+      <div class="row small"><span class="chip blue">SME</span><span class="muted">${u.esc(sme.industry)} · ${u.esc(sme.location)} · SSM ${u.esc(sme.ssm)} · on TimeCredit since ${u.fmtDate(sme.joined)}</span></div></div>
+    <p class="small muted">Shared under the Platform terms: business details and payment history. Cash-flow data appears only on paid plans with the SME's consent.</p>
+    <div class="grid grid-4">
+      <div class="card"><div class="stat-label">Confirmed invoices</div><div class="stat-value">${invs.length}</div><div class="stat-sub">${mine.length} with you</div></div>
+      <div class="card green"><div class="stat-label">Early payments</div><div class="stat-value">${pays.length}</div><div class="stat-sub">avg ${avgEarly} days early</div></div>
+      <div class="card"><div class="stat-label">Extensions used</div><div class="stat-value">${exts.length}</div><div class="stat-sub">${paidInFull} invoices paid in full</div></div>
+      <div class="card ${overdue ? 'red' : ''}"><div class="stat-label">Overdue now</div><div class="stat-value">${overdue}</div><div class="stat-sub">unpaid past due date</div></div>
+    </div>
+    <div class="card" style="margin-top:20px"><h3>About</h3><p class="small" style="margin:0">${u.esc(sme.description || 'No description.')}</p></div>
+    <div class="card" style="margin-top:20px"><h3>Payment history</h3>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Event</th><th>Invoice</th><th class="num">Amount</th></tr></thead><tbody>
+      ${[...pays.map((p) => ({ d: p.date, t: `Paid ${p.daysEarly} days early`, i: p.inv, amt: p.amount })), ...exts.map((x) => ({ d: x.at.slice(0, 10), t: `Extended ${x.days} days`, i: x.inv, amt: S.remaining(x.inv) }))]
+        .sort((x, y) => (x.d < y.d ? 1 : -1))
+        .map((r) => `<tr><td>${u.fmtDate(r.d)}</td><td>${r.t}${r.i.supplierId === me.id ? ' <span class="chip blue">with you</span>' : ''}</td><td>${u.esc(r.i.number)}</td><td class="num">${u.fmtRM(r.amt)}</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No history yet.</td></tr>'}
+      </tbody></table></div></div>
+    <div class="card" style="margin-top:20px"><h3>Cash-flow data</h3>${cash}</div>`;
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPX B2B (simulated) – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main" id="main" style="max-width:640px"></main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script>
+const me = TC.ui.appPage({ role: 'sme', active: 'dashboard' });
+const S = TC.store, u = TC.util, R = TC.rules;
+const main = document.getElementById('main');
+let pending = null;
+try { pending = JSON.parse(sessionStorage.getItem('tc_fpx')); } catch (e) {}
+const i = pending && S.invoice(pending.invId);
+
+const steps = (n) => `<div class="steps"><span class="s done"><span class="n">✓</span>Choose date &amp; amount</span><span class="sep">—</span><span class="s ${n === 2 ? 'on' : 'done'}"><span class="n">${n === 2 ? 2 : '✓'}</span>FPX B2B</span><span class="sep">—</span><span class="s ${n === 3 ? 'done' : ''}"><span class="n">${n === 3 ? '✓' : 3}</span>Credits added</span></div>`;
+
+if (!i || i.smeId !== me.id) {
+  main.innerHTML = '<div class="empty" style="padding:60px">No payment in progress. <a href="dashboard.html#payables">Back to payables</a></div>';
+} else {
+  const s = S.biz(i.supplierId);
+  const days = u.daysBetween(pending.date, i.dueDate);
+  const r = R.earlyPayment(pending.amount, days);
+  main.innerHTML = `<div class="page-head"><h1>FPX B2B payment</h1>${steps(2)}</div>
+    <div class="alert warn" style="margin-bottom:16px"><b>Simulated.</b> This is not a real FPX page. No bank login, no money moves.</div>
+    <div class="card">
+      <dl class="kv"><dt>Pay to</dt><dd>${u.esc(s.name)}</dd><dt>Reference</dt><dd>${u.esc(i.number)}</dd><dt>Payment date</dt><dd>${u.fmtDate(pending.date)} (${days} days early)</dd><dt>Amount</dt><dd><b>${u.fmtRM(pending.amount)}</b></dd></dl>
+      <div class="divider"></div>
+      <p class="small muted">In the real product this step opens FPX B2B and your bank's own approval page. In this demo there's nothing to enter: press the button to simulate the bank approving the payment.</p>
+      <div id="status"></div>
+      <div class="row" style="justify-content:flex-end">
+        <a class="btn secondary" href="pay-early.html?id=${i.id}">Back</a>
+        <button class="btn" id="approve">Simulate payment of ${u.fmtRM(pending.amount)}</button>
+      </div>
+    </div>`;
+
+  document.getElementById('approve').addEventListener('click', (e) => {
+    e.target.disabled = true;
+    document.getElementById('status').innerHTML = `<div class="small muted" style="margin-bottom:8px">Waiting for bank approval…</div><div class="progress" style="margin-bottom:16px"><span id="bar"></span></div>`;
+    let w = 0;
+    const t = setInterval(() => { w += 20; document.getElementById('bar').style.width = w + '%'; if (w >= 100) { clearInterval(t); done(); } }, 250);
+  });
+
+  function done() {
+    let res;
+    try { res = S.payEarly(i.id, pending.amount, pending.date); }
+    catch (err) { document.getElementById('status').innerHTML = `<div class="alert danger">${u.esc(err.message)}</div>`; return; }
+    sessionStorage.removeItem('tc_fpx');
+    const bal = S.balance(me.id);
+    main.innerHTML = `<div class="page-head"><h1>Payment confirmed</h1>${steps(3)}</div>
+      <div class="card green center">
+        <div style="font-size:2.4rem">✓</div>
+        <div class="stat-label">Credits earned</div>
+        <div class="stat-value credits">+${u.fmtTC(res.credits)}</div>
+        <div class="stat-sub">${u.fmtRM(res.rewardRM)} value · ${res.days} days early</div>
+        <div class="divider"></div>
+        <dl class="kv" style="text-align:left;max-width:360px;margin:0 auto">
+          <dt>You paid</dt><dd>${u.fmtRM(res.amount)}</dd>
+          <dt>${u.esc(s.name)} received</dt><dd>${u.fmtRM(res.supplierReceivesRM)}</dd>
+          <dt>New credit balance</dt><dd class="credits">${u.fmtTC(bal.available)}</dd>
+          <dt>Invoice unpaid</dt><dd>${u.fmtRM(S.remaining(i))}</dd>
+        </dl>
+        <p class="small muted" style="margin-top:12px">These credits can be used with any participating supplier except ${u.esc(s.name)}.</p>
+        <div class="row" style="justify-content:center"><a class="btn secondary" href="invoice.html?id=${i.id}">View invoice</a><a class="btn" href="dashboard.html">Back to dashboard</a></div>
+      </div>`;
+  }
+}
+</script>
+</body>
+</html>

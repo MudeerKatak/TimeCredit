@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pricing – TimeCredit</title>
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body data-root="">
+
+<section class="section">
+  <div class="container">
+    <div class="center" style="max-width:680px;margin:0 auto 36px">
+      <div class="eyebrow">Pricing</div>
+      <h1>Simple plans per business</h1>
+      <p class="muted">Every plan earns and spends Time Credits. Paid plans add tools to plan your cash flow.</p>
+    </div>
+
+    <div class="grid grid-3">
+      <div class="card price-card">
+        <h3>Free</h3>
+        <div class="price">RM0</div>
+        <p class="muted">For trying TimeCredit with your suppliers.</p>
+        <ul>
+          <li>Earn credits on verified early payments</li>
+          <li>Spend credits for extra time with other suppliers</li>
+          <li>Transaction history</li>
+          <li>Track cash, invoices and upcoming bills</li>
+          <li>Cash check before paying early</li>
+        </ul>
+        <button class="btn secondary block" data-plan="free">Start free</button>
+      </div>
+      <div class="card price-card featured">
+        <span class="chip blue" style="align-self:flex-start;margin-bottom:8px">Most popular</span>
+        <h3>Premium</h3>
+        <div class="price">RM59<small> /month per business</small></div>
+        <p class="muted">For SMEs planning cash flow week to week.</p>
+        <ul>
+          <li>Everything in Free</li>
+          <li>Cash-flow forecast</li>
+          <li>Automatic invoice reminders</li>
+          <li>Detailed financial reports</li>
+          <li>Downloadable transaction records</li>
+        </ul>
+        <button class="btn block" data-plan="premium">Choose Premium</button>
+      </div>
+      <div class="card price-card">
+        <h3>Business Pro</h3>
+        <div class="price">RM119<small> /month per business</small></div>
+        <p class="muted">For growing teams with many suppliers.</p>
+        <ul>
+          <li>Everything in Premium</li>
+          <li>Compare supplier payment patterns</li>
+          <li>&ldquo;What if a customer pays late&rdquo; test</li>
+          <li>Team member access permissions</li>
+          <li>Sync with AutoCount or SQL Account</li>
+          <li>Priority support</li>
+        </ul>
+        <button class="btn secondary block" data-plan="pro">Choose Business Pro</button>
+      </div>
+    </div>
+
+    <h2 style="margin-top:56px">Compare plans</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Feature</th><th class="center">Free</th><th class="center">Premium</th><th class="center">Business Pro</th></tr></thead>
+        <tbody id="compare"></tbody>
+      </table>
+    </div>
+
+    <div class="grid grid-2" style="margin-top:40px">
+      <div class="card orange">
+        <h3>Redemption fee: 8%, minimum RM5</h3>
+        <p>Charged only when an extension is approved. It's 8% of the credits' RM value, with a RM5 minimum, and it comes out of the credits the supplier receives. <b>The SME pays nothing extra.</b></p>
+        <p class="small" style="margin:0">Example: 50,000 TC (RM50) spent on 10 extra days &rarr; fee RM5 (8% would be RM4) &rarr; supplier gets 45,000 TC (RM45).</p>
+      </div>
+      <div class="card green">
+        <h3>No commission on early payments</h3>
+        <p>When an SME pays early, the supplier funds the reward from that payment (1 credit per RM per day early). TimeCredit takes nothing from it, because supplier-funded rewards aren't platform revenue.</p>
+        <p class="small" style="margin:0">Example: RM5,000 paid 10 days early &rarr; 50,000 TC to the SME &rarr; supplier receives RM4,950.</p>
+      </div>
+    </div>
+
+    <div class="faq" style="margin-top:40px">
+      <h2>Pricing questions</h2>
+      <details><summary>Do suppliers pay a subscription?</summary><p>Suppliers can use the Free plan. They pay only the redemption fee, which is taken from credits they receive when they approve an extension.</p></details>
+      <details><summary>Can SMEs cash out credits?</summary><p>No. SMEs can only use credits for extra time with other participating suppliers. Suppliers can keep credits or cash them out to their bank, and cashed-out credits are cancelled.</p></details>
+      <details><summary>What if my credits are worth less than RM5?</summary><p>The request is blocked, because the RM5 minimum fee would use up the whole value. Choose more days or wait until you've earned more credits.</p></details>
+    </div>
+  </div>
+</section>
+
+<script src="assets/js/util.js"></script>
+<script src="assets/js/rules.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>
+  TC.ui.publicPage('pricing');
+  const Y = '<span class="tick">&#10003;</span>', N = '<span class="cross">&mdash;</span>';
+  const rows = [
+    ['Earn credits on verified early payments', 1, 1, 1],
+    ['Spend credits for extra time (with other suppliers)', 1, 1, 1],
+    ['Transaction history', 1, 1, 1],
+    ['Track cash, invoices and upcoming bills', 1, 1, 1],
+    ['Cash check before paying early', 1, 1, 1],
+    ['Invoice scan (PDF, JPG, PNG)', 1, 1, 1],
+    ['Cash-flow forecast', 0, 1, 1],
+    ['Automatic invoice reminders', 0, 1, 1],
+    ['Detailed financial reports', 0, 1, 1],
+    ['Downloadable transaction records (CSV)', 0, 1, 1],
+    ['Compare supplier payment patterns', 0, 0, 1],
+    ['"What if a customer pays late" test', 0, 0, 1],
+    ['Team member access permissions', 0, 0, 1],
+    ['Sync with AutoCount or SQL Account', 0, 0, 1],
+    ['Priority support', 0, 0, 1],
+    ['Price per business', 'RM0', 'RM59/month', 'RM119/month'],
+  ];
+  document.getElementById('compare').innerHTML = rows.map((r) =>
+    `<tr><td>${r[0]}</td>${r.slice(1).map((c) => `<td class="center">${c === 1 ? Y : c === 0 ? N : '<b>' + c + '</b>'}</td>`).join('')}</tr>`).join('');
+
+  document.querySelectorAll('[data-plan]').forEach((b) => b.addEventListener('click', () => {
+    const me = TC.store.current();
+    if (!me) { location.href = 'register.html?plan=' + b.dataset.plan; return; }
+    if (b.dataset.plan === 'free') { TC.ui.changePlan(); return; }
+    TC.ui.upgrade(b.dataset.plan);
+  }));
+</script>
+</body>
+</html>

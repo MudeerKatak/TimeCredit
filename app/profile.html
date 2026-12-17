@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profile &amp; settings – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main" id="main" style="max-width:960px"></main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script>
+const me = TC.ui.appPage({ active: 'profile' });
+const S = TC.store, u = TC.util, ui = TC.ui;
+const main = document.getElementById('main');
+const T = u.todayISO();
+const isSme = me.type === 'sme';
+
+function render() {
+  const plan = S.PLANS[me.plan];
+  const ags = S.agreementsFor(me.id).filter((a) => isSme || a.status !== 'draft');
+  const teamHTML = `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Access</th><th></th></tr></thead><tbody>
+      ${(me.team || []).map((m, k) => `<tr><td>${u.esc(m.name)}</td><td>${u.esc(m.email)}</td><td>${m.role === 'Owner' ? '<span class="chip blue">Owner</span>' : `<select data-role="${k}" style="width:auto">${['Admin', 'Approver', 'Scanner', 'Viewer'].map((r) => `<option ${m.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`}</td><td>${m.role === 'Owner' ? '' : `<button class="btn sm danger" data-remove="${k}">Remove</button>`}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="small muted">Admin: everything except plan changes · Approver: pay early and use credits · Scanner: scan invoices only · Viewer: read-only.</p>
+    <button class="btn sm" id="add-member">Add team member</button>`;
+
+  main.innerHTML = `
+    <div class="page-head"><h1>Profile &amp; settings</h1><p class="muted" style="margin:0">${u.esc(me.name)} · ${isSme ? 'SME account' : 'Supplier account'}</p></div>
+    <div class="grid grid-2" style="align-items:start;margin-top:16px">
+      <form class="card" id="details">
+        <h3>Business details</h3>
+        <div class="field"><label for="p-name">Business name</label><input id="p-name" type="text" value="${u.esc(me.name)}"></div>
+        <div class="field"><label for="p-ssm">SSM registration number</label><input id="p-ssm" type="text" value="${u.esc(me.ssm)}" disabled><div class="hint">Contact support to change your registration number.</div></div>
+        <div class="grid grid-2" style="gap:0 16px">
+          <div class="field"><label for="p-contact">Contact person</label><input id="p-contact" type="text" value="${u.esc(me.contact || '')}"></div>
+          <div class="field"><label for="p-email">Email</label><input id="p-email" type="email" value="${u.esc(me.email)}" disabled></div>
+        </div>
+        <div class="grid grid-2" style="gap:0 16px">
+          <div class="field"><label for="p-loc">Location</label><input id="p-loc" type="text" value="${u.esc(me.location || '')}"></div>
+          <div class="field"><label for="p-ind">Industry</label><input id="p-ind" type="text" value="${u.esc(me.industry || '')}"></div>
+        </div>
+        ${!isSme ? `<div class="field"><label for="p-prod">Products supplied (comma separated)</label><input id="p-prod" type="text" value="${u.esc((me.products || []).join(', '))}"></div>` : ''}
+        <div class="field"><label for="p-desc">Description</label><textarea id="p-desc" style="min-height:80px">${u.esc(me.description || '')}</textarea></div>
+        <button class="btn" type="submit">Save details</button>
+      </form>
+
+      <div class="stack">
+        <div class="card ${plan.key === 'free' ? '' : 'blue'}">
+          <div class="row between"><h3 style="margin:0">Plan</h3><span class="chip ${plan.key === 'free' ? 'grey' : 'blue'}">${plan.name}</span></div>
+          <p class="small" style="margin:8px 0">${plan.price ? `${u.fmtRM(plan.price, { dec: 0 })} a month per business` : 'RM0'} · ${plan.key === 'free' ? 'Upgrade for forecasts, reminders, reports and downloads.' : plan.key === 'premium' ? 'Business Pro adds supplier comparison, the late-payment test, team access and accounting sync.' : 'You have every feature.'}</p>
+          <div class="row"><button class="btn sm" id="change-plan">Change plan</button><a class="btn sm ghost" href="../pricing.html">Compare plans</a></div>
+          <p class="small muted" style="margin:8px 0 0">Demo only: no payment is taken.</p>
+        </div>
+
+        ${isSme ? `<form class="card" id="cash-settings">
+          <h3>Cash check settings</h3>
+          <div class="field"><label for="p-buffer">Safety buffer (RM)</label><input id="p-buffer" type="number" min="0" step="100" value="${me.safetyBuffer}">
+            <div class="hint">You'll get an amber warning if an early payment would drop your cash below this amount. New accounts start at RM0.</div></div>
+          <div class="field"><label class="switch"><input type="checkbox" id="p-share" ${me.shareCashflow ? 'checked' : ''}> Share my cash-flow data with suppliers I have agreements with</label>
+            <div class="hint">Only on paid plans. Business details and payment history are always shared under the Platform terms.</div></div>
+          <button class="btn sm" type="submit">Save</button>
+        </form>` : `<div class="card">
+          <h3>Bank account for cash-outs</h3>
+          <dl class="kv small"><dt>Bank</dt><dd>${u.esc(me.bank.name)}</dd><dt>Account</dt><dd>${u.esc(me.bank.masked)}</dd></dl>
+          <p class="small muted" style="margin:10px 0 0">Demo: bank details aren't collected in this prototype. Cash-outs are simulated transfers to this placeholder account.</p>
+        </div>`}
+
+        <div class="card">
+          <div class="row between"><h3 style="margin:0">Agreements</h3><a class="small" href="agreements.html">Manage</a></div>
+          <ul class="list small">${ags.map((a) => {
+            const other = S.biz(isSme ? a.supplierId : a.smeId);
+            const soon = S.isActive(a) && u.daysBetween(T, a.end) <= 30;
+            return `<li class="row between"><span><a href="agreement.html?id=${a.id}">${u.esc(other.name)}</a><br><span class="muted">${a.start ? u.fmtDate(a.start) + ' – ' + u.fmtDate(a.end) : 'Not signed yet'}</span></span>${soon ? '<span class="chip orange">Renew soon</span>' : S.isActive(a) ? '<span class="chip green">Active</span>' : '<span class="chip grey">Pending</span>'}</li>`;
+          }).join('') || '<li class="empty">No agreements yet.</li>'}</ul>
+        </div>
+      </div>
+    </div>
+
+    <div id="team" style="margin-top:24px">
+      <h2 style="font-size:1.3rem">Team members</h2>
+      ${ui.gate(me, 'team', `<div class="card">${teamHTML}</div>`, 'Team access is a Business Pro feature')}
+    </div>
+    <div class="row" style="margin-top:24px"><button class="btn danger" data-logout>Log out</button></div>`;
+
+  const $ = (id) => document.getElementById(id);
+  $('change-plan').addEventListener('click', ui.changePlan);
+  $('details').addEventListener('submit', (e) => {
+    e.preventDefault();
+    if ($('p-name').value.trim().length < 3) { ui.modal({ title: 'Check business name', body: '<p>Business name must be at least 3 characters.</p>' }); return; }
+    me.name = $('p-name').value.trim().replace(/\s*\(demo\)\s*$/i, '') + ' (demo)';
+    me.contact = $('p-contact').value.trim();
+    me.location = $('p-loc').value.trim();
+    me.industry = $('p-ind').value.trim();
+    me.description = $('p-desc').value.trim();
+    if (!isSme) me.products = $('p-prod').value.split(',').map((s) => s.trim()).filter(Boolean);
+    S.save(); ui.toast('Details saved');
+  });
+  if ($('cash-settings')) $('cash-settings').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const b = Number($('p-buffer').value);
+    if (!(b >= 0)) return;
+    me.safetyBuffer = b;
+    me.shareCashflow = $('p-share').checked;
+    S.agreementsFor(me.id).forEach((a) => { if (a.smeId === me.id) a.shareCashflow = me.shareCashflow; });
+    S.save(); ui.toast('Cash check settings saved');
+  });
+  if (S.hasFeature(me, 'team')) {
+    const add = $('add-member');
+    add.addEventListener('click', async () => {
+      const v = await ui.modal({
+        title: 'Add team member',
+        body: `<div class="field"><label>Name</label><input id="m-name" type="text"></div><div class="field"><label>Email</label><input id="m-email" type="email" placeholder="name@business.demo"></div>
+          <div class="field"><label>Access</label><select id="m-role"><option>Viewer</option><option>Scanner</option><option>Approver</option><option>Admin</option></select></div><p class="small muted">Demo: no invitation email is sent.</p>`,
+        actions: [{ label: 'Cancel', cls: 'secondary', value: null }, { label: 'Add', collect: (m) => ({ name: m.querySelector('#m-name').value.trim(), email: m.querySelector('#m-email').value.trim(), role: m.querySelector('#m-role').value }) }],
+      });
+      if (!v || !v.name || !/^\S+@\S+\.\S+$/.test(v.email)) { if (v) ui.toast('Enter a name and a valid email'); return; }
+      me.team = me.team || []; me.team.push(v); S.save(); render(); ui.toast(`${v.name} added as ${v.role}`);
+    });
+    main.querySelectorAll('[data-role]').forEach((s) => s.addEventListener('change', () => { me.team[Number(s.dataset.role)].role = s.value; S.save(); ui.toast('Access updated'); }));
+    main.querySelectorAll('[data-remove]').forEach((b) => b.addEventListener('click', () => { me.team.splice(Number(b.dataset.remove), 1); S.save(); render(); }));
+  }
+  if (location.hash === '#team') $('team').scrollIntoView();
+}
+render();
+</script>
+</body>
+</html>

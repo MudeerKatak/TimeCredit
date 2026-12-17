@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supplier account – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main" id="main"></main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script>
+const me = TC.ui.appPage({ role: 'sme', active: 'dashboard' });
+const S = TC.store, u = TC.util, ui = TC.ui;
+const main = document.getElementById('main');
+const s = S.biz(u.qs('id'));
+
+if (!s || s.type !== 'supplier') {
+  main.innerHTML = '<div class="empty" style="padding:60px">Supplier not found. <a href="dashboard.html">Back to dashboard</a></div>';
+} else {
+  const a = S.agreementBetween(me.id, s.id);
+  const active = S.isActive(a);
+  const invs = S.invoicesForSme(me.id).filter((i) => i.supplierId === s.id).sort((x, y) => (x.dueDate < y.dueDate ? -1 : 1));
+  const open = invs.filter((i) => i.confirmed && !i.rejected && S.remaining(i) > 0);
+  const payable = open.reduce((n, i) => n + S.remaining(i), 0);
+  const usable = S.usableAt(me.id, s.id);
+  const funded = S.fundedBy(me.id, s.id);
+  const extended = invs.filter((i) => i.extensions.length).sort((x, y) => (x.extensions.at(-1).at < y.extensions.at(-1).at ? 1 : -1));
+  const lastExt = extended[0];
+
+  const notes = [];
+  if (!active) notes.push(`<div class="alert danger">Using credits here is blocked: there's no active 12-month agreement with ${u.esc(s.name)}. ${a ? `<a href="agreement.html?id=${a.id}">View agreement</a>` : `<a href="supplier-profile.html?id=${s.id}">Request an agreement</a>`}</div>`);
+  if (funded > 0) notes.push(`<div class="alert warn"><b>Credits earned from this supplier can only be used with other suppliers.</b> ${u.fmtTC(funded)} of your balance came from ${u.esc(s.name)}, so ${usable > 0 ? `only ${u.fmtTC(usable)} can be used here` : 'none of your credits can be used here'}.</div>`);
+
+  let timeline = '';
+  if (lastExt) {
+    const x = lastExt.extensions.at(-1);
+    timeline = `<div class="card" style="margin-top:20px"><h3>Latest extension · ${u.esc(lastExt.number)} · ${u.fmtRM(lastExt.amount)}</h3>
+      <div class="timeline">
+        <div class="t-pt"><div class="dot"></div>Original due date<br><b>${u.fmtDate(x.from)}</b></div><div class="t-line"></div>
+        <div class="t-pt orange"><div class="dot"></div>Credits spent<br><b>${u.fmtTC(x.credits)}</b></div><div class="t-line"></div>
+        <div class="t-pt blue"><div class="dot"></div>Extended due date<br><b>${u.fmtDate(x.to)}</b></div>
+      </div></div>`;
+  }
+
+  main.innerHTML = `
+    <div class="page-head">
+      <div class="breadcrumb"><a href="dashboard.html">← Dashboard</a></div>
+      <div class="row between">
+        <div><h1>${u.esc(s.name)}${ui.demoTag(s)}</h1>
+          <div class="row small"><span class="chip">${u.esc(S.CATEGORY_LABELS[s.category] || s.category)}</span>
+          ${active ? `<span class="chip green">Agreement active until ${u.fmtDate(a.end)}</span>` : '<span class="chip red">No active agreement</span>'}
+          <a href="supplier-profile.html?id=${s.id}">Supplier profile</a></div></div>
+        <a class="btn secondary" href="scan.html">Scan an invoice from ${u.esc(s.name)}</a>
+      </div>
+    </div>
+    <div class="stack" style="margin:12px 0">${notes.join('')}</div>
+    <div class="grid grid-3">
+      <div class="card"><div class="stat-label">Payable</div><div class="stat-value">${u.fmtRM(payable)}</div><div class="stat-sub">${open.length} open invoice${open.length === 1 ? '' : 's'}</div></div>
+      <div class="card green"><div class="stat-label">Credits you can use here</div><div class="stat-value credits">${u.fmtTC(usable)}</div><div class="stat-sub">${u.fmtRM(TC.rules.creditsToRM(usable))} value · balance minus credits this supplier funded</div></div>
+      ${lastExt ? `<div class="card blue"><div class="stat-label">New due date</div><div class="stat-value">${u.fmtDate(lastExt.dueDate)}</div><div class="stat-sub">${u.esc(lastExt.number)}, was ${u.fmtDate(lastExt.originalDueDate)}</div></div>` : `<div class="card flat"><div class="stat-label">New due date</div><div class="stat-sub" style="margin-top:8px">Shown here after you extend an invoice.</div></div>`}
+    </div>
+    ${timeline}
+    <h2 style="margin-top:28px;font-size:1.3rem">Invoices</h2>
+    <div class="table-wrap"><table><thead><tr><th>Invoice</th><th class="num">Amount</th><th class="num">Unpaid</th><th>Due date</th><th>Status</th><th></th></tr></thead><tbody>
+      ${invs.map((i) => {
+        const block = S.extensionBlock(i);
+        const act = !block && active ? `<a class="btn sm orange" href="extend.html?id=${i.id}">Use credits</a>` : '';
+        const pay = !S.payEarlyBlock(i) ? `<a class="btn sm" href="pay-early.html?id=${i.id}">Pay early</a>` : '';
+        return `<tr><td><a href="invoice.html?id=${i.id}">${u.esc(i.number)}</a></td><td class="num">${u.fmtRM(i.amount)}</td><td class="num">${u.fmtRM(S.remaining(i))}</td><td>${u.fmtDate(i.dueDate)}</td><td>${ui.statusChip(i)}</td><td><div class="row" style="gap:6px;justify-content:flex-end">${pay}${act}</div></td></tr>`;
+      }).join('') || '<tr><td colspan="6" class="empty">No invoices with this supplier yet.</td></tr>'}
+    </tbody></table></div>
+    ${a ? `<div class="card flat" style="margin-top:20px"><h3>Agreement terms</h3><dl class="kv small"><dt>Status</dt><dd>${active ? 'Active' : u.esc(a.status.replace('_', ' '))}</dd><dt>Period</dt><dd>${a.start ? u.fmtDate(a.start) + ' – ' + u.fmtDate(a.end) : '–'}</dd><dt>Max extension</dt><dd>${a.maxDays} days</dd><dt>Max invoice amount</dt><dd>${u.fmtRM(a.maxAmount)}</dd><dt>Partial early payments</dt><dd>${a.partial ? 'Accepted' : 'Not accepted'}</dd></dl><a class="small" href="agreement.html?id=${a.id}">Open agreement</a></div>` : ''}`;
+}
+</script>
+</body>
+</html>

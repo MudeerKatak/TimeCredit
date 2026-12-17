@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Log in – TimeCredit</title>
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body data-root="">
+
+<section class="section">
+  <div class="container" style="max-width:920px">
+    <div class="grid grid-2" style="align-items:start">
+      <div class="card">
+        <h1 style="font-size:1.6rem">Log in</h1>
+        <p class="muted small">New here? <a href="register.html">Create a free account</a></p>
+        <form id="lform" novalidate>
+          <div class="field"><label for="l-email">Work email</label><input id="l-email" type="email" autocomplete="email"></div>
+          <div class="field"><label for="l-pass">Password</label><input id="l-pass" type="password" autocomplete="current-password"><div class="hint">Demo: any password works. It isn't checked or saved.</div></div>
+          <div id="l-err" class="alert danger hidden" style="margin-bottom:12px"></div>
+          <button class="btn block" type="submit">Log in</button>
+        </form>
+      </div>
+      <div>
+        <div class="card blue">
+          <h2 style="font-size:1.3rem">Try the demo</h2>
+          <p class="small">One click, no password. Both accounts share the same demo data, so you can act as the SME and then approve as the supplier.</p>
+          <button class="btn block" data-demo="sme_sarah" style="margin-bottom:10px">Sarah's Bakehouse (demo) &middot; SME</button>
+          <button class="btn block orange" data-demo="sup_susu">Susu Segar Dairy (demo) &middot; Supplier</button>
+          <p class="small muted" style="margin:12px 0 0">Switch between them any time from the account menu in the top right.</p>
+        </div>
+        <div class="card flat" style="margin-top:16px">
+          <h3 style="font-size:1rem">Things to try</h3>
+          <ul class="small" style="margin:0;padding-left:18px">
+            <li>As Sarah's Bakehouse (demo): pay Susu Segar Dairy (demo) early and see the red cash check</li>
+            <li>As Sarah's Bakehouse (demo): use credits on Susu Segar Dairy (demo)'s RM5,000 invoice (approved instantly)</li>
+            <li>As Sarah's Bakehouse (demo): scan the sample invoice</li>
+            <li>As Susu Segar Dairy (demo): approve the pending request, then cash out credits</li>
+            <li>Upgrade to Premium to unlock the forecast</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script src="assets/js/util.js"></script>
+<script src="assets/js/rules.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>
+  TC.ui.publicPage('login');
+  const S = TC.store;
+  const next = TC.util.qs('next');
+  const go = (b) => {
+    S.login(b.id);
+    const safeNext = next && /^[\w\-]+\.html(\?[\w=&\-]*)?$/.test(next) ? 'app/' + next : null;
+    location.href = safeNext || TC.ui.dashboardPath(b);
+  };
+  document.querySelectorAll('[data-demo]').forEach((btn) => btn.addEventListener('click', () => go(S.biz(btn.dataset.demo))));
+  document.getElementById('lform').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const email = document.getElementById('l-email').value.trim();
+    const err = document.getElementById('l-err');
+    const b = S.findByEmail(email);
+    if (!b) {
+      err.innerHTML = 'No account with that email in this browser. <a href="register.html">Register</a>, or use a demo account.';
+      err.classList.remove('hidden');
+      return;
+    }
+    go(b);
+  });
+</script>
+</body>
+</html>

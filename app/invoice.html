@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main" id="main"></main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script>
+const me = TC.ui.appPage({ role: 'sme', active: 'dashboard' });
+const S = TC.store, u = TC.util, ui = TC.ui;
+const main = document.getElementById('main');
+
+function render() {
+  const i = S.invoice(u.qs('id'));
+  if (!i || i.smeId !== me.id) { main.innerHTML = '<div class="empty" style="padding:60px">Invoice not found. <a href="dashboard.html#payables">Back to payables</a></div>'; return; }
+  const s = S.biz(i.supplierId);
+  const a = S.agreementBetween(me.id, s.id);
+  const payBlock = S.payEarlyBlock(i);
+  const extBlock = S.extensionBlock(i);
+  const pend = S.pendingRequestFor(i.id);
+
+  const events = [{ at: i.createdAt, text: i.source === 'seed' ? 'Invoice added' : 'Scanned and sent to supplier to confirm' }];
+  if (i.confirmedAt) events.push({ at: i.confirmedAt, text: `${s.name} confirmed the invoice is genuine` });
+  if (i.rejected) events.push({ at: null, text: `${s.name} rejected the invoice` });
+  i.payments.forEach((p) => events.push({ at: p.date, text: `Paid ${u.fmtRM(p.amount)} ${p.daysEarly} days early → +${u.fmtTC(p.credits)}`, cls: 'credits' }));
+  i.extensions.forEach((x) => events.push({ at: x.at, text: `Extended ${x.days} days (${u.fmtDate(x.from)} → ${u.fmtDate(x.to)}) using ${u.fmtTC(x.credits)}` }));
+  S.db().requests.filter((r) => r.invoiceId === i.id && r.status === 'declined').forEach((r) => events.push({ at: r.decidedAt, text: `${s.name} declined ${r.days} extra days` }));
+  events.sort((x, y) => (String(x.at) < String(y.at) ? -1 : 1));
+
+  main.innerHTML = `
+    <div class="page-head">
+      <div class="breadcrumb"><a href="dashboard.html#payables">← Payables</a></div>
+      <div class="row between">
+        <div><h1>Invoice ${u.esc(i.number)}</h1><div class="row"><a href="supplier-account.html?id=${s.id}">${u.esc(s.name)}</a>${ui.demoTag(s)} ${ui.statusChip(i)}</div></div>
+      </div>
+    </div>
+    <div class="grid grid-2" style="align-items:start;margin-top:12px">
+      <div class="card">
+        <dl class="kv">
+          <dt>Supplier</dt><dd>${u.esc(s.name)}</dd>
+          <dt>Invoice number</dt><dd>${u.esc(i.number)}</dd>
+          <dt>Invoice date</dt><dd>${u.fmtDate(i.issueDate)}</dd>
+          <dt>Due date</dt><dd>${u.fmtDate(i.dueDate)}${i.dueDate !== i.originalDueDate ? ` <span class="muted small">(originally ${u.fmtDate(i.originalDueDate)})</span>` : ''}</dd>
+          <dt>Total</dt><dd>${u.fmtRM(i.amount)}</dd>
+          <dt>Paid early</dt><dd>${u.fmtRM(i.paid)}</dd>
+          <dt>Unpaid</dt><dd><b>${u.fmtRM(S.remaining(i))}</b></dd>
+          <dt>Agreement</dt><dd>${a ? (S.isActive(a) ? `<a href="agreement.html?id=${a.id}">Active until ${u.fmtDate(a.end)}</a>` : `<a href="agreement.html?id=${a.id}">Not active yet</a>`) : `None · <a href="supplier-profile.html?id=${s.id}">Request one</a>`}</dd>
+        </dl>
+        <div class="divider"></div>
+        <h3 style="font-size:1rem">History</h3>
+        <ul class="list small">${events.map((e) => `<li><span class="muted">${e.at ? (e.at.length > 10 ? u.fmtDateTime(e.at) : u.fmtDate(e.at)) : ''}</span> <span class="${e.cls || ''}">${u.esc(e.text)}</span></li>`).join('')}</ul>
+      </div>
+      <div class="stack">
+        ${!i.confirmed && !i.rejected ? `<div class="card orange"><h3>Waiting for ${u.esc(s.name)} to confirm</h3><p class="small">The supplier checks the invoice is genuine before you can pay early or ask for extra time.</p>
+          <button class="btn secondary sm" id="sim-confirm">Demo shortcut: simulate supplier confirmation</button></div>` : ''}
+        ${pend ? `<div class="card orange"><h3>Extension request pending</h3><p class="small">${pend.days} extra days · ${u.fmtTC(pend.needed)} on hold.</p><ul class="small">${pend.reasons.map((r) => `<li>${u.esc(r.text)}</li>`).join('')}</ul><p class="small muted" style="margin:0">Switch to the Susu Segar Dairy (demo) account (top-right menu) to approve requests sent to that supplier.</p></div>` : ''}
+        <div class="card blue">
+          <h3>Pay early</h3>
+          <p class="small">Earn ${u.fmtTC(1)} for every RM1 paid, per day before ${u.fmtDate(i.dueDate)}.</p>
+          ${payBlock ? `<div class="alert warn small">${u.esc(payBlock)}</div>` : `<a class="btn block" href="pay-early.html?id=${i.id}">Pay early</a>`}
+        </div>
+        <div class="card">
+          <h3>Request extra time</h3>
+          <p class="small">Use credits earned with other suppliers to move the due date.</p>
+          ${extBlock ? `<div class="alert warn small">${u.esc(extBlock)}</div>` : `<a class="btn block orange" href="extend.html?id=${i.id}">Request extra time</a>`}
+        </div>
+      </div>
+    </div>`;
+  const sim = document.getElementById('sim-confirm');
+  if (sim) sim.addEventListener('click', () => { S.confirmInvoice(i.id); ui.toast('Supplier confirmed the invoice (simulated)'); render(); });
+}
+render();
+</script>
+</body>
+</html>

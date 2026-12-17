@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Request extra time – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main" id="main" style="max-width:900px"></main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script>
+const me = TC.ui.appPage({ role: 'sme', active: 'dashboard' });
+const S = TC.store, u = TC.util, ui = TC.ui, R = TC.rules;
+const main = document.getElementById('main');
+const i = S.invoice(u.qs('id'));
+
+const steps = (n) => {
+  const s = (k, label) => `<span class="s ${k < n ? 'done' : k === n ? 'on' : ''}"><span class="n">${k < n ? '✓' : k}</span>${label}</span>`;
+  return `<div class="steps">${s(1, 'Choose days')}<span class="sep">—</span>${s(2, 'Fee breakdown')}<span class="sep">—</span>${s(3, 'Result')}</div>`;
+};
+
+if (!i || i.smeId !== me.id) {
+  main.innerHTML = '<div class="empty" style="padding:60px">Invoice not found. <a href="dashboard.html#payables">Back to payables</a></div>';
+} else {
+  const s = S.biz(i.supplierId);
+  const head = (n) => `<div class="page-head"><div class="breadcrumb"><a href="supplier-account.html?id=${s.id}">← ${u.esc(s.name)}</a></div>
+    <h1>Request extra time</h1><p class="muted" style="margin:0 0 12px">${u.esc(i.number)} · ${u.esc(s.name)}${ui.demoTag(s)} · ${u.fmtRM(S.remaining(i))} due ${u.fmtDate(i.dueDate)}</p>${steps(n)}</div>`;
+  const block = S.extensionBlock(i);
+  let days = Math.min(10, (S.activeAgreement(me.id, s.id) || { maxDays: 10 }).maxDays);
+
+  function step1() {
+    if (block) { main.innerHTML = head(1) + `<div class="alert warn">${u.esc(block)}</div>`; return; }
+    const a = S.activeAgreement(me.id, s.id);
+    main.innerHTML = head(1) + `
+      <div class="grid grid-2" style="align-items:start">
+        <div class="card">
+          <div class="field"><label for="days">Extra days</label><input id="days" type="number" min="1" max="90" step="1" value="${days}">
+            <div class="hint">New due date: <b id="newdue"></b></div></div>
+          <div class="divider"></div>
+          <h3 style="font-size:1rem">Your agreement with ${u.esc(s.name)}</h3>
+          ${a ? `<dl class="kv small"><dt>Max extension</dt><dd>${a.maxDays} days</dd><dt>Max invoice amount</dt><dd>${u.fmtRM(a.maxAmount)}</dd><dt>Valid until</dt><dd>${u.fmtDate(a.end)}</dd></dl>
+            <p class="small muted" style="margin:8px 0 0">Within these limits (and under the supplier's total cap), requests are approved instantly. Beyond them, the supplier decides.</p>`
+            : `<div class="alert warn small">No active agreement. <a href="supplier-profile.html?id=${s.id}">Request one</a></div>`}
+        </div>
+        <div class="stack">
+          <div class="card">
+            <div class="grid grid-2" style="gap:12px">
+              <div><div class="stat-label">Credits needed</div><div class="stat-value" id="o-need"></div><div class="stat-sub" id="o-rm"></div></div>
+              <div><div class="stat-label">Usable with this supplier</div><div class="stat-value credits" id="o-usable"></div><div class="stat-sub">excludes credits ${u.esc(s.name)} funded</div></div>
+            </div>
+            <div class="divider"></div>
+            <div class="row between small"><span>TimeCredit fee (8%, min RM5)</span><b id="o-fee"></b></div>
+            <div class="row between small" style="margin-top:6px"><span>${u.esc(s.name)} receives</span><b id="o-sup"></b></div>
+            <div class="small muted" style="margin-top:6px">The fee comes out of the credits the supplier receives. You pay nothing extra.</div>
+          </div>
+          ${S.fundedBy(me.id, s.id) > 0 ? `<div class="alert warn small"><b>Credits earned from this supplier can only be used with other suppliers.</b> ${u.fmtTC(S.fundedBy(me.id, s.id))} of your balance came from ${u.esc(s.name)} and isn't counted here.</div>` : ''}
+          <div id="decision"></div>
+          <button class="btn block lg orange" id="next">See fee breakdown</button>
+        </div>
+      </div>`;
+    const $ = (id) => document.getElementById(id);
+    function calc() {
+      days = Math.floor(Number($('days').value));
+      if (!(days >= 1 && days <= 90)) { $('decision').innerHTML = '<div class="alert danger">Enter 1 to 90 days.</div>'; $('next').disabled = true; return; }
+      const p = S.previewExtension(i.id, days);
+      $('newdue').textContent = u.fmtDate(p.newDueDate);
+      $('o-need').textContent = u.fmtTC(p.needed);
+      $('o-rm').textContent = `${u.fmtRM(p.valueRM)} value · ${u.fmtRM(p.amountRM)} × ${days} days`;
+      $('o-usable').textContent = u.fmtTC(p.usable);
+      $('o-fee').textContent = u.fmtRM(p.feeRM);
+      $('o-sup').textContent = p.aboveMinimum ? `${u.fmtTC(p.supplierCredits)} (${u.fmtRM(p.supplierRM)})` : '–';
+      const box = p.outcome === 'instant'
+        ? `<div class="alert ok"><b>Approved instantly</b><br>This is within your agreement and the supplier's cap.</div>`
+        : p.outcome === 'manual'
+          ? `<div class="alert orange"><b>Needs ${u.esc(s.name)}'s approval</b><ul style="margin:6px 0 0;padding-left:18px">${p.reasons.map((r) => `<li>${u.esc(r.text)}</li>`).join('')}</ul><span class="small">Your credits will be held until the supplier decides.</span></div>`
+          : `<div class="alert danger"><b>Can't send this request</b><ul style="margin:6px 0 0;padding-left:18px">${p.reasons.map((r) => `<li>${u.esc(r.text)}</li>`).join('')}</ul></div>`;
+      $('decision').innerHTML = box;
+      $('next').disabled = p.outcome === 'blocked';
+    }
+    $('days').addEventListener('input', calc);
+    $('next').addEventListener('click', step2);
+    calc();
+  }
+
+  function step2() {
+    const p = S.previewExtension(i.id, days);
+    main.innerHTML = head(2) + `
+      <div class="card" style="max-width:560px">
+        <h3>Fee breakdown</h3>
+        <table style="margin-top:8px">
+          <tbody>
+            <tr><td>Credits used</td><td class="num"><b>${u.fmtTC(p.needed)}</b> <span class="muted">(${u.fmtRM(p.valueRM)})</span></td></tr>
+            <tr><td>${u.esc(s.name)} receives</td><td class="num"><b>${u.fmtTC(p.supplierCredits)}</b> <span class="muted">(${u.fmtRM(p.supplierRM)})</span></td></tr>
+            <tr><td>TimeCredit fee <span class="muted small">8% of ${u.fmtRM(p.valueRM)}${p.valueRM * 0.08 < 5 ? ', minimum RM5 applies' : ''}</span></td><td class="num"><b>${u.fmtRM(p.feeRM)}</b></td></tr>
+            <tr><td>Due date</td><td class="num">${u.fmtDate(i.dueDate)} → <b>${u.fmtDate(p.newDueDate)}</b></td></tr>
+            <tr><td>Approval</td><td class="num">${p.outcome === 'instant' ? '<span class="chip green">Instant</span>' : '<span class="chip orange">Supplier decides</span>'}</td></tr>
+          </tbody>
+        </table>
+        <p class="small muted" style="margin-top:12px">You pay nothing extra: the fee is taken from the credits the supplier receives. The invoice amount stays ${u.fmtRM(p.amountRM)}.</p>
+        <div class="row" style="justify-content:flex-end">
+          <button class="btn secondary" id="back">Back</button>
+          <button class="btn orange" id="confirm">${p.outcome === 'instant' ? 'Confirm extension' : 'Send request to supplier'}</button>
+        </div>
+      </div>`;
+    document.getElementById('back').addEventListener('click', step1);
+    document.getElementById('confirm').addEventListener('click', () => {
+      try { step3(S.requestExtension(i.id, days)); }
+      catch (err) { ui.modal({ title: 'Couldn’t send request', body: `<p>${u.esc(err.message)}</p>` }); }
+    });
+  }
+
+  function step3(res) {
+    const inv = S.invoice(i.id);
+    const p = res.preview;
+    const bal = S.balance(me.id);
+    main.innerHTML = head(3) + (res.outcome === 'instant'
+      ? `<div class="card green center" style="max-width:560px">
+          <div style="font-size:2.4rem">✓</div><h2>Extension approved</h2>
+          <p>New due date <b>${u.fmtDate(inv.dueDate)}</b> (was ${u.fmtDate(u.addDays(inv.dueDate, -days))}).</p>
+          <div class="timeline" style="justify-content:center">
+            <div class="t-pt"><div class="dot"></div>Original due<br><b>${u.fmtDate(u.addDays(inv.dueDate, -days))}</b></div><div class="t-line"></div>
+            <div class="t-pt orange"><div class="dot"></div>Credits spent<br><b>${u.fmtTC(p.needed)}</b></div><div class="t-line"></div>
+            <div class="t-pt blue"><div class="dot"></div>Extended due<br><b>${u.fmtDate(inv.dueDate)}</b></div>
+          </div>
+          <p class="small muted">${u.esc(s.name)} received ${u.fmtTC(p.supplierCredits)} after the ${u.fmtRM(p.feeRM)} fee. Your balance is now ${u.fmtTC(bal.available)}.</p>
+          <div class="row" style="justify-content:center"><a class="btn secondary" href="invoice.html?id=${i.id}">View invoice</a><a class="btn" href="dashboard.html">Back to dashboard</a></div></div>`
+      : `<div class="card orange center" style="max-width:560px">
+          <div style="font-size:2.4rem">⏳</div><h2>Sent to ${u.esc(s.name)}</h2>
+          <p>${days} extra days on ${u.esc(i.number)}. ${u.fmtTC(p.needed)} are on hold until the supplier approves or declines.</p>
+          <ul class="small" style="text-align:left">${p.reasons.map((r) => `<li>${u.esc(r.text)}</li>`).join('')}</ul>
+          <p class="small muted">Demo: switch to the Susu Segar Dairy (demo) account from the top-right menu to approve requests sent to that supplier.</p>
+          <div class="row" style="justify-content:center"><a class="btn secondary" href="invoice.html?id=${i.id}">View invoice</a><a class="btn" href="dashboard.html">Back to dashboard</a></div></div>`);
+  }
+
+  step1();
+}
+</script>
+</body>
+</html>

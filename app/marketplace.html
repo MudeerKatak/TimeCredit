@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supplier marketplace – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main">
+  <div class="page-head">
+    <h1>Supplier marketplace</h1>
+    <p class="muted">Find participating suppliers. You can earn and spend credits with any supplier you have an active 12-month agreement with.</p>
+  </div>
+  <section id="rec"></section>
+  <div class="row" style="margin:24px 0 12px">
+    <input id="q" type="search" placeholder="Search by name or product, e.g. butter, cocoa, boxes" style="flex:1;min-width:220px">
+    <select id="cat" style="width:auto"></select>
+  </div>
+  <div id="chips" class="row" style="margin-bottom:16px"></div>
+  <div class="grid grid-3" id="list"></div>
+</main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script>
+const me = TC.ui.appPage({ role: 'sme', active: 'marketplace' });
+const S = TC.store, u = TC.util, ui = TC.ui;
+
+function card(s) {
+  const a = S.agreementBetween(me.id, s.id);
+  const status = S.isActive(a) ? '<span class="chip green">Agreement active</span>'
+    : a ? `<span class="chip orange">${a.status === 'draft' ? 'Draft agreement' : 'Agreement pending'}</span>` : '<span class="chip grey">No agreement</span>';
+  const btn = S.isActive(a) ? `<a class="btn sm secondary" href="supplier-account.html?id=${s.id}">Open account</a>`
+    : a ? `<a class="btn sm" href="agreement.html?id=${a.id}">View agreement</a>` : `<a class="btn sm" href="supplier-profile.html?id=${s.id}">Request agreement</a>`;
+  return `<div class="card" style="display:flex;flex-direction:column">
+    <div class="row between"><span class="chip">${u.esc(S.CATEGORY_LABELS[s.category] || s.category)}</span>${status}</div>
+    <h3 style="margin-top:12px"><a href="supplier-profile.html?id=${s.id}" style="color:inherit;text-decoration:none">${u.esc(s.name)}</a>${ui.demoTag(s)}</h3>
+    <p class="small muted" style="flex:1">${u.esc(s.description || '')}<br>${u.esc((s.products || []).join(' · '))}</p>
+    <div class="small muted" style="margin-bottom:10px">Default limits: up to ${s.defaults.maxDays} days · invoices up to ${u.fmtRM(s.defaults.maxAmount, { dec: 0 })}</div>
+    <div class="row">${btn}<a class="btn sm ghost" href="supplier-profile.html?id=${s.id}">Profile</a></div></div>`;
+}
+
+const rec = S.recommendedFor(me.id);
+if (rec.length) {
+  const bought = [...new Set(S.agreementsFor(me.id).map((a) => S.CATEGORY_LABELS[S.biz(a.supplierId).category].toLowerCase()))];
+  document.getElementById('rec').innerHTML = `<h2 style="font-size:1.2rem">Recommended for you</h2>
+    <p class="small muted">Based on what you already buy (${u.esc(bought.slice(0, 4).join(', '))}).</p>
+    <div class="grid grid-3">${rec.slice(0, 3).map(card).join('')}</div>`;
+}
+
+const cats = [...new Set(S.suppliers().map((s) => s.category))];
+document.getElementById('cat').innerHTML = '<option value="">All industries & products</option>' + cats.map((c) => `<option value="${c}">${S.CATEGORY_LABELS[c] || c}</option>`).join('');
+document.getElementById('chips').innerHTML = ['all', 'active', 'none'].map((k, n) => `<button class="chip ${n === 0 ? 'blue' : ''}" data-f="${k}" style="cursor:pointer">${{ all: 'All suppliers', active: 'With agreement', none: 'Without agreement' }[k]}</button>`).join('');
+let filter = 'all';
+
+function render() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const c = document.getElementById('cat').value;
+  const list = S.suppliers().filter((s) => {
+    if (c && s.category !== c) return false;
+    const hay = [s.name, s.description, ...(s.products || []), S.CATEGORY_LABELS[s.category]].join(' ').toLowerCase();
+    if (q && !hay.includes(q)) return false;
+    const act = S.isActive(S.agreementBetween(me.id, s.id));
+    if (filter === 'active' && !act) return false;
+    if (filter === 'none' && act) return false;
+    return true;
+  });
+  document.getElementById('list').innerHTML = list.map(card).join('') || '<div class="empty card flat" style="grid-column:1/-1">No suppliers match. Try another product or <a href="scan.html">scan an invoice</a> and invite your supplier.</div>';
+}
+document.getElementById('q').addEventListener('input', render);
+document.getElementById('cat').addEventListener('change', render);
+document.getElementById('chips').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-f]'); if (!b) return;
+  filter = b.dataset.f;
+  document.querySelectorAll('[data-f]').forEach((x) => x.classList.toggle('blue', x === b));
+  render();
+});
+render();
+</script>
+</body>
+</html>

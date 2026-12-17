@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supplier dashboard – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main" id="main"></main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script>
+const me = TC.ui.appPage({ role: 'supplier', active: 'dashboard' });
+const S = TC.store, u = TC.util, ui = TC.ui, R = TC.rules;
+const main = document.getElementById('main');
+
+function render() {
+  const reqs = S.db().requests.filter((r) => r.supplierId === me.id && r.status === 'pending').sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
+  const toConfirm = S.invoicesForSupplier(me.id).filter((i) => !i.confirmed && !i.rejected);
+  const agReqs = S.agreementsFor(me.id).filter((a) => a.supplierId === me.id && (a.status === 'pending_supplier' || (a.proposal && a.proposal.by === 'sme') || (S.isActive(a) && a.renewalRequested === 'sme')));
+  const lots = S.lotsFor(me.id);
+  const bal = S.balance(me.id);
+  const newLots = lots.filter((l) => l.state === 'new' && l.remaining > 0);
+  const keptLots = lots.filter((l) => l.state === 'kept' && l.remaining > 0);
+  const outstanding = S.outstandingExtensions(me.id);
+  const capPct = Math.min(100, Math.round((outstanding / me.capRM) * 100));
+  const recent = S.txFor(me.id).slice(0, 6);
+
+  main.innerHTML = `
+    <div class="page-head"><div class="row between">
+      <div><h1>${u.esc(me.name)}${ui.demoTag(me)}</h1><div class="row small"><span class="chip orange">Supplier</span><span class="muted">${u.esc(S.CATEGORY_LABELS[me.category] || '')} · ${u.esc(me.location)}</span></div></div>
+      <a class="btn secondary" href="agreements.html">Agreements</a></div></div>
+
+    <div class="grid grid-4" style="margin-top:12px">
+      <div class="card green"><div class="stat-label">Credits wallet</div><div class="stat-value credits">${u.fmtTC(bal.available)}</div><div class="stat-sub">${u.fmtRM(R.creditsToRM(bal.available))} if cashed out</div></div>
+      <div class="card ${reqs.length ? 'orange' : ''}"><div class="stat-label">Requests to approve</div><div class="stat-value">${reqs.length}</div><div class="stat-sub">beyond agreed limits or cap</div></div>
+      <div class="card ${toConfirm.length ? 'orange' : ''}"><div class="stat-label">Invoices to confirm</div><div class="stat-value">${toConfirm.length}</div><div class="stat-sub">scanned by your SMEs</div></div>
+      <div class="card"><div class="stat-label">Extensions outstanding</div><div class="stat-value">${u.fmtRM(outstanding, { dec: 0 })}</div><div class="stat-sub">of ${u.fmtRM(me.capRM, { dec: 0 })} total cap</div><div class="bar ${capPct >= 90 ? 'orange' : 'blue'}"><span style="width:${capPct}%"></span></div></div>
+    </div>
+
+    <h2 style="margin-top:32px;font-size:1.3rem">Extension requests</h2>
+    ${reqs.length ? `<div class="stack">${reqs.map((r) => {
+      const sme = S.biz(r.smeId), i = S.invoice(r.invoiceId);
+      return `<div class="card"><div class="row between" style="align-items:flex-start">
+        <div><b><a href="sme-profile.html?id=${sme.id}">${u.esc(sme.name)}</a></b>${ui.demoTag(sme)} · ${u.esc(i.number)} · ${u.fmtRM(r.amountRM)}
+          <div class="small muted">Asked ${u.fmtDateTime(r.createdAt)} · due ${u.fmtDate(i.dueDate)} → <b>${u.fmtDate(u.addDays(i.dueDate, r.days))}</b> (+${r.days} days)</div>
+          <div class="row small" style="margin-top:8px">${r.reasons.map((x) => `<span class="chip orange">${x.code === 'over_cap' ? 'Cap reached' : x.code === 'over_days' ? 'Over max days' : 'Over max invoice amount'}</span>`).join('')}</div>
+          <ul class="small muted" style="margin:6px 0 0;padding-left:18px">${r.reasons.map((x) => `<li>${u.esc(x.text)}</li>`).join('')}</ul></div>
+        <div style="min-width:240px">
+          <div class="row between small"><span>Credits used</span><b>${u.fmtTC(r.needed)}</b></div>
+          <div class="row between small"><span>TimeCredit fee</span><b>${u.fmtRM(r.feeRM)}</b></div>
+          <div class="row between small"><span>You receive</span><b class="credits">${u.fmtTC(r.supplierCredits)}</b></div>
+          <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn sm danger" data-decline="${r.id}">Decline</button><button class="btn sm green" data-approve="${r.id}">Approve</button></div>
+        </div></div></div>`;
+    }).join('')}</div>` : '<div class="card flat empty">No requests waiting. Requests within your agreements and under your cap are approved automatically.</div>'}
+
+    <div class="grid grid-2 stack-md" style="margin-top:32px;align-items:start">
+      <div>
+        <h2 style="font-size:1.3rem">Invoices to confirm</h2>
+        ${toConfirm.length ? `<div class="table-wrap"><table><thead><tr><th>SME</th><th>Invoice</th><th class="num">Amount</th><th>Due</th><th></th></tr></thead><tbody>
+          ${toConfirm.map((i) => { const sme = S.biz(i.smeId); return `<tr><td>${u.esc(sme.name)}</td><td>${u.esc(i.number)}<div class="small muted">${u.fmtDate(i.issueDate)}</div></td><td class="num">${u.fmtRM(i.amount)}</td><td>${u.fmtDate(i.dueDate)}</td><td><div class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm danger" data-reject="${i.id}">Not genuine</button><button class="btn sm" data-confirm="${i.id}">Confirm</button></div></td></tr>`; }).join('')}
+        </tbody></table></div>` : '<div class="card flat empty">Nothing to confirm.</div>'}
+
+        <h2 style="font-size:1.3rem;margin-top:28px">Agreement requests</h2>
+        ${agReqs.length ? `<div class="stack">${agReqs.map((a) => { const sme = S.biz(a.smeId); const what = a.status === 'pending_supplier' ? 'wants a 12-month agreement' : a.proposal ? 'proposed updated terms' : 'asked to renew'; return `<div class="card row between"><div><b>${u.esc(sme.name)}</b>${ui.demoTag(sme)} <span class="muted small">${what}</span><div class="small"><a href="sme-profile.html?id=${sme.id}">View SME profile</a></div></div><a class="btn sm" href="agreement.html?id=${a.id}">Review</a></div>`; }).join('')}</div>` : '<div class="card flat empty">No agreement requests.</div>'}
+      </div>
+
+      <div>
+        <h2 style="font-size:1.3rem">Credits wallet</h2>
+        <div class="card">
+          <p class="small muted">You receive credits when you give an SME extra time. Keep them, or cash them out to your bank. Cashed-out credits are cancelled. 1,000 TC = RM1.</p>
+          <h3 style="font-size:1rem">New credits</h3>
+          ${newLots.length ? newLots.map((l) => `<div class="prow"><div><b class="credits">${u.fmtTC(l.remaining)}</b> <span class="small muted">(${u.fmtRM(R.creditsToRM(l.remaining))})</span><div class="small muted">${u.esc(l.note || '')} · ${u.fmtDate(l.date)}</div></div>
+            <div class="row" style="gap:6px"><button class="btn sm secondary" data-keep="${l.id}">Keep</button><button class="btn sm" data-cash="${l.id}">Cash out to bank</button></div></div>`).join('') : '<div class="small muted">No new credits.</div>'}
+          <div class="divider"></div>
+          <h3 style="font-size:1rem">Kept credits</h3>
+          ${keptLots.length ? keptLots.map((l) => `<div class="prow"><div><b>${u.fmtTC(l.remaining)}</b> <span class="small muted">(${u.fmtRM(R.creditsToRM(l.remaining))})</span><div class="small muted">${u.esc(l.note || '')} · ${u.fmtDate(l.date)}</div></div></div>`).join('')
+            + `<button class="btn sm" style="margin-top:10px" data-cash="${keptLots.map((l) => l.id).join(',')}">Cash out all kept credits</button>` : '<div class="small muted">No kept credits.</div>'}
+          <div class="divider"></div>
+          <div class="small muted">Cash-out account: ${u.esc(me.bank.name)} ${u.esc(me.bank.masked)} (demo) · <a href="profile.html">Change</a></div>
+        </div>
+
+        <h2 style="font-size:1.3rem;margin-top:28px">Default limits</h2>
+        <form class="card" id="limits">
+          <div class="grid grid-2" style="gap:0 16px">
+            <div class="field"><label for="d-days">Max extension days</label><input id="d-days" type="number" min="1" max="90" value="${me.defaults.maxDays}"></div>
+            <div class="field"><label for="d-amt">Max invoice amount (RM)</label><input id="d-amt" type="number" min="100" step="100" value="${me.defaults.maxAmount}"></div>
+          </div>
+          <div class="field"><label for="d-cap">Total extension cap across all SMEs (RM)</label><input id="d-cap" type="number" min="1000" step="1000" value="${me.capRM}">
+            <div class="hint">Within an agreement but over this cap, requests come to you for manual approval.</div></div>
+          <div class="field"><label class="switch"><input type="checkbox" id="d-part" ${me.defaults.partial ? 'checked' : ''}> Accept partial early payments by default</label></div>
+          <div class="alert info small" style="margin-bottom:12px">Default limits only apply to <b>new</b> agreements. Signed agreements change only when both sides sign an updated version.</div>
+          <button class="btn" type="submit">Save limits</button>
+        </form>
+      </div>
+    </div>
+
+    <h2 style="font-size:1.3rem;margin-top:32px">Recent activity</h2>
+    <div class="card"><ul class="list small">${recent.map((t) => `<li class="row between"><span><b>${u.esc(t.title)}</b><br><span class="muted">${u.esc(t.detail || '')}</span></span><span class="nowrap">${t.tc ? `<span class="${t.tc > 0 ? 'credits' : ''}">${t.tc > 0 ? '+' : ''}${u.fmtTC(t.tc)}</span>` : ''} ${t.rm ? u.fmtRM(t.rm) : ''}<br><span class="muted">${u.fmtDateTime(t.date)}</span></span></li>`).join('') || '<li class="empty">No activity yet.</li>'}</ul>
+      <a class="small" href="transactions.html">Full history</a></div>`;
+}
+
+main.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-approve],[data-decline],[data-confirm],[data-reject],[data-keep],[data-cash]');
+  if (!b) return;
+  try {
+    if (b.dataset.approve) {
+      const r = S.request(b.dataset.approve);
+      const ok = await ui.modal({ title: 'Approve extension?', body: `<p>${u.esc(S.biz(r.smeId).name)} gets ${r.days} extra days on ${u.esc(S.invoice(r.invoiceId).number)}. You receive <b>${u.fmtTC(r.supplierCredits)}</b> (${u.fmtRM(R.creditsToRM(r.supplierCredits))}) after the ${u.fmtRM(r.feeRM)} TimeCredit fee.</p>`, actions: [{ label: 'Cancel', cls: 'secondary', value: false }, { label: 'Approve', cls: 'green', value: true }] });
+      if (!ok) return;
+      S.approve(r.id); ui.toast('Approved. Due date moved and credits added to your wallet.');
+    } else if (b.dataset.decline) {
+      const ok = await ui.modal({ title: 'Decline extension?', body: '<p>The SME keeps the original due date and their held credits are released.</p>', actions: [{ label: 'Cancel', cls: 'secondary', value: false }, { label: 'Decline', cls: 'orange', value: true }] });
+      if (!ok) return;
+      S.decline(b.dataset.decline); ui.toast('Request declined');
+    } else if (b.dataset.confirm) {
+      S.confirmInvoice(b.dataset.confirm); ui.toast('Invoice confirmed as genuine');
+    } else if (b.dataset.reject) {
+      const ok = await ui.modal({ title: 'Reject this invoice?', body: '<p>Tell the SME this invoice isn’t genuine. They won’t be able to pay it early or extend it.</p>', actions: [{ label: 'Cancel', cls: 'secondary', value: false }, { label: 'Reject', cls: 'orange', value: true }] });
+      if (!ok) return;
+      S.rejectInvoice(b.dataset.reject); ui.toast('Invoice rejected');
+    } else if (b.dataset.keep) {
+      S.keepLot(b.dataset.keep); ui.toast('Credits kept in your wallet');
+    } else if (b.dataset.cash) {
+      const ids = b.dataset.cash.split(',');
+      const total = ids.reduce((n, id) => { const l = S.db().lots.find((x) => x.id === id); return n + (l ? l.remaining - l.held : 0); }, 0);
+      const ok = await ui.modal({ title: `Cash out ${u.fmtTC(total)}?`, body: `<p><b>${u.fmtRM(R.creditsToRM(total))}</b> will be sent to ${u.esc(me.bank.name)} ${u.esc(me.bank.masked)}. These credits will be cancelled.</p><p class="small muted">Demo: simulated bank transfer, no money moves.</p>`, actions: [{ label: 'Cancel', cls: 'secondary', value: false }, { label: 'Cash out', value: true }] });
+      if (!ok) return;
+      const res = S.cashOut(me.id, ids); ui.toast(`${u.fmtRM(res.rm)} sent to your bank (simulated)`);
+    }
+    render();
+  } catch (err) { ui.modal({ title: 'Something went wrong', body: `<p>${u.esc(err.message)}</p>` }); }
+});
+
+main.addEventListener('submit', (e) => {
+  if (e.target.id !== 'limits') return;
+  e.preventDefault();
+  const days = Math.floor(Number(document.getElementById('d-days').value));
+  const amt = Number(document.getElementById('d-amt').value);
+  const cap = Number(document.getElementById('d-cap').value);
+  if (!(days >= 1 && days <= 90) || !(amt >= 100) || !(cap >= 1000)) { ui.modal({ title: 'Check your limits', body: '<p>Days must be 1–90, invoice amount at least RM100 and the cap at least RM1,000.</p>' }); return; }
+  me.defaults = { maxDays: days, maxAmount: amt, partial: document.getElementById('d-part').checked };
+  me.capRM = cap;
+  S.save();
+  ui.toast('Limits saved. They apply to new agreements; the cap applies now.');
+  render();
+});
+
+render();
+</script>
+</body>
+</html>

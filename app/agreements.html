@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agreements – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main">
+  <div class="page-head">
+    <div class="row between">
+      <div><h1>Agreements</h1><p class="muted" style="margin:0">12-month agreements between SMEs and suppliers. Early payments and extensions need an active one.</p></div>
+      <a class="btn secondary hidden" id="find" href="marketplace.html">Find suppliers</a>
+    </div>
+  </div>
+  <div id="notices" class="stack" style="margin:16px 0"></div>
+  <div class="table-wrap"><table>
+    <thead><tr><th id="who">With</th><th>Status</th><th>Start</th><th>End</th><th>Max days</th><th class="num">Max invoice</th><th>Partial</th><th></th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script>
+const me = TC.ui.appPage({ active: 'agreements' });
+const S = TC.store, u = TC.util, ui = TC.ui;
+const T = u.todayISO();
+const isSme = me.type === 'sme';
+if (isSme) document.getElementById('find').classList.remove('hidden');
+document.getElementById('who').textContent = isSme ? 'Supplier' : 'SME';
+
+const list = S.agreementsFor(me.id).filter((a) => isSme || a.status !== 'draft')
+  .sort((a, b) => (String(a.end || '9999') < String(b.end || '9999') ? -1 : 1));
+const label = (a) => {
+  if (S.isActive(a)) return '<span class="chip green">Active</span>';
+  if (a.status === 'active') return '<span class="chip grey">Expired</span>';
+  const mine = isSme ? 'pending_sme' : 'pending_supplier';
+  if (a.status === mine) return '<span class="chip orange">Needs your signature</span>';
+  if (a.status === 'draft') return '<span class="chip grey">Draft</span>';
+  return '<span class="chip orange">Waiting for other side</span>';
+};
+const notes = [];
+list.forEach((a) => {
+  const other = S.biz(isSme ? a.supplierId : a.smeId);
+  if (S.isActive(a) && u.daysBetween(T, a.end) <= 30) notes.push(`<div class="alert orange"><b>Renewal reminder:</b> your agreement with ${u.esc(other.name)} ends on ${u.fmtDate(a.end)}. <a href="agreement.html?id=${a.id}">Review and renew</a></div>`);
+  if (a.proposal && a.proposal.by !== me.type) notes.push(`<div class="alert info">${u.esc(other.name)} proposed updated terms. <a href="agreement.html?id=${a.id}">Review</a></div>`);
+  if (a.status === (isSme ? 'pending_sme' : 'pending_supplier')) notes.push(`<div class="alert info">${u.esc(other.name)} is waiting for your signature. <a href="agreement.html?id=${a.id}">Review and sign</a></div>`);
+});
+document.getElementById('notices').innerHTML = notes.join('');
+document.getElementById('rows').innerHTML = list.map((a) => {
+  const other = S.biz(isSme ? a.supplierId : a.smeId);
+  return `<tr><td><b>${u.esc(other.name)}</b>${ui.demoTag(other)}</td><td>${label(a)}</td><td>${u.fmtDate(a.start)}</td><td>${u.fmtDate(a.end)}</td><td>${a.maxDays}</td><td class="num">${u.fmtRM(a.maxAmount, { dec: 0 })}</td><td>${a.partial ? 'Yes' : 'No'}</td><td><a class="btn sm secondary" href="agreement.html?id=${a.id}">Open</a></td></tr>`;
+}).join('') || `<tr><td colspan="8" class="empty">No agreements yet.${isSme ? ' <a href="marketplace.html">Find suppliers</a> and request one.' : ' SMEs request agreements from your supplier profile.'}</td></tr>`;
+</script>
+</body>
+</html>

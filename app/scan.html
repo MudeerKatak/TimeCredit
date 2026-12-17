@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan invoice – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main">
+  <div class="page-head">
+    <h1>Scan a supplier invoice</h1>
+    <p class="muted" style="margin:0 0 12px">Upload a PDF or photo (JPG or PNG). We read it in your browser, you check the details, and the supplier confirms it's genuine.</p>
+    <div class="steps" id="steps"></div>
+  </div>
+  <div id="view"></div>
+</main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script src="../assets/js/ocr.js"></script>
+<script>
+const me = TC.ui.appPage({ role: 'sme', active: 'scan' });
+const S = TC.store, u = TC.util, ui = TC.ui, O = TC.ocr;
+const view = document.getElementById('view');
+const T = u.todayISO();
+let previewURL = null;   // image shown next to the review form
+let lastSource = null;   // what was scanned, for "read again"
+
+function steps(n) {
+  const s = (k, label) => `<span class="s ${k < n ? 'done' : k === n ? 'on' : ''}"><span class="n">${k < n ? '✓' : k}</span>${label}</span>`;
+  document.getElementById('steps').innerHTML = [s(1, 'Upload'), s(2, 'Read'), s(3, 'Review'), s(4, 'Checks & send')].join('<span class="sep">—</span>');
+}
+
+/* ---------------- 1. Upload ---------------- */
+function uploadView() {
+  steps(1);
+  const pro = S.hasFeature(me, 'sync');
+  view.innerHTML = `
+    <div class="grid grid-2" style="align-items:start">
+      <div>
+        <label class="dropzone" id="drop" for="file">
+          <div style="font-size:2rem">📄</div>
+          <b>Drop an invoice here, or click to choose</b>
+          <div class="small muted" style="margin-top:6px">PDF, JPG or PNG · the file stays in your browser</div>
+          <input id="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" class="hidden">
+        </label>
+        <div class="row" style="margin-top:14px;justify-content:center">
+          <button class="btn secondary" id="sample">Try a sample invoice</button>
+        </div>
+        <p class="small muted center" style="margin-top:8px">The sample always reads cleanly, so it's best for live demos.</p>
+      </div>
+      <div class="stack">
+        <div class="card">
+          <h3>Sync from accounting software</h3>
+          <p class="small muted">Business Pro can import supplier invoices directly instead of scanning.</p>
+          ${pro ? `<div class="row"><button class="btn secondary" data-sync="AutoCount">Sync from AutoCount</button><button class="btn secondary" data-sync="SQL Account">Sync from SQL Account</button></div><p class="small muted" style="margin:8px 0 0">Demo: the connection is simulated.</p>`
+               : `<button class="btn secondary" data-upgrade="pro">🔒 Upgrade to Business Pro to sync</button>`}
+        </div>
+        <div class="card flat small">
+          <b>What happens next</b>
+          <ol style="padding-left:18px;margin:8px 0 0">
+            <li>We read the supplier name, invoice number, invoice date, due date and total (RM).</li>
+            <li>You check and edit the fields. Anything we're unsure about is highlighted.</li>
+            <li>We block duplicates and check the supplier is on TimeCredit.</li>
+            <li>The supplier confirms the invoice is genuine.</li>
+            <li>Then you can pay early or request extra time.</li>
+          </ol>
+        </div>
+      </div>
+    </div>`;
+  const file = document.getElementById('file');
+  const drop = document.getElementById('drop');
+  file.addEventListener('change', () => file.files[0] && handleFile(file.files[0]));
+  ['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('over'); }));
+  drop.addEventListener('drop', (e) => e.dataTransfer.files[0] && handleFile(e.dataTransfer.files[0]));
+  document.getElementById('sample').addEventListener('click', sample);
+  view.querySelectorAll('[data-sync]').forEach((b) => b.addEventListener('click', () => sync(b.dataset.sync)));
+}
+
+/* ---------------- 2. Read ---------------- */
+function readingView(label) {
+  steps(2);
+  view.innerHTML = `<div class="grid grid-2" style="align-items:start">
+    <div class="card"><h3 id="r-label">${label}</h3><div class="progress"><span id="r-bar"></span></div>
+      <p class="small muted" style="margin-top:10px">The first scan downloads the OCR engine (a few MB), so it can take a little longer.</p></div>
+    <div>${previewURL ? `<img class="preview-img" src="${previewURL}" alt="Invoice preview">` : ''}</div></div>`;
+}
+function progress(p, label) {
+  const bar = document.getElementById('r-bar');
+  if (bar) bar.style.width = Math.round(p * 100) + '%';
+  if (label && document.getElementById('r-label')) document.getElementById('r-label').textContent = label;
+}
+
+async function handleFile(f) {
+  const ok = /\.(pdf|jpe?g|png)$/i.test(f.name) || /^(application\/pdf|image\/(jpeg|png))$/.test(f.type);
+  if (!ok) { ui.modal({ title: 'Unsupported file', body: '<p>Please upload a PDF, JPG or PNG.</p>' }); return; }
+  if (f.size > 15 * 1024 * 1024) { ui.modal({ title: 'File too large', body: '<p>Please upload a file under 15 MB.</p>' }); return; }
+  try {
+    let source = f;
+    previewURL = null;
+    readingView('Opening file…');
+    if (/pdf/i.test(f.type) || /\.pdf$/i.test(f.name)) {
+      progress(0.05, 'Opening PDF…');
+      const canvas = await O.pdfToCanvas(f);
+      previewURL = canvas.toDataURL('image/png');
+      source = canvas;
+    } else {
+      previewURL = URL.createObjectURL(f);
+    }
+    readingView('Loading OCR engine…');
+    await runOCR(source);
+  } catch (err) {
+    console.error(err);
+    view.innerHTML = `<div class="alert danger"><b>We couldn't read that file.</b> ${u.esc(err.message || '')}</div>
+      <div class="row" style="margin-top:12px"><button class="btn secondary" onclick="location.reload()">Try another file</button><button class="btn" id="sample2">Use the sample invoice</button></div>`;
+    document.getElementById('sample2').addEventListener('click', sample);
+  }
+}
+
+async function runOCR(source) {
+  lastSource = source;
+  const data = await O.recognize(source, progress);
+  const known = S.suppliers().map((s) => ({ id: s.id, name: s.name }));
+  const f = O.extract(data, known);
+  reviewView(f, 'ocr', 'Read with Tesseract.js OCR');
+}
+
+function sampleFields() {
+  return {
+    number: 'TL-912', issue: T, due: u.addDays(T, 30),
+  };
+}
+function sample() {
+  const sf = sampleFields();
+  const canvas = O.sampleInvoiceCanvas(sf.number, sf.issue, sf.due);
+  previewURL = canvas.toDataURL('image/png');
+  lastSource = canvas;
+  readingView('Reading sample invoice…');
+  let p = 0;
+  const t = setInterval(() => {
+    p += 0.2; progress(Math.min(1, p));
+    if (p >= 1) {
+      clearInterval(t);
+      reviewView({
+        supplier: { value: 'Telur Ladang Eggs (demo)', conf: 96 },
+        number: { value: sf.number, conf: 91 },
+        issueDate: { value: sf.issue, conf: 94 },
+        dueDate: { value: sf.due, conf: 68 },
+        total: { value: 2350, conf: 89 },
+      }, 'ocr', 'Sample invoice (simulated reading)', true);
+    }
+  }, 250);
+}
+
+function sync(system) {
+  readingView(`Connecting to ${system} (simulated)…`);
+  let p = 0;
+  const t = setInterval(() => {
+    p += 0.25; progress(Math.min(1, p), p < 0.6 ? `Connecting to ${system} (simulated)…` : 'Found 1 new supplier invoice');
+    if (p >= 1) {
+      clearInterval(t);
+      previewURL = null;
+      reviewView({
+        supplier: { value: 'Kotak Kemas Packaging (demo)', conf: 100 },
+        number: { value: 'KK-' + (330 + Math.floor(Math.random() * 60)), conf: 100 },
+        issueDate: { value: u.addDays(T, -2), conf: 100 },
+        dueDate: { value: u.addDays(T, 28), conf: 100 },
+        total: { value: 1280, conf: 100 },
+      }, 'sync', `Imported from ${system} (simulated)`);
+    }
+  }, 300);
+}
+
+/* ---------------- 3. Review ---------------- */
+function reviewView(f, source, sourceLabel, isSample) {
+  steps(3);
+  const low = (x) => !x.value || x.conf < O.LOW_CONFIDENCE;
+  const fld = (id, label, x, input, hint) => `<div class="field ${low(x) ? 'low-conf' : ''}" id="f-${id}"><label for="${id}">${label}</label>${input}
+    <div class="hint">${x.value ? `Confidence ${x.conf}%` : 'Not found – please type it in'}${hint ? ' · ' + hint : ''}</div></div>`;
+  const lowCount = ['supplier', 'number', 'issueDate', 'dueDate', 'total'].filter((k) => low(f[k])).length;
+  view.innerHTML = `
+    <div class="grid grid-2" style="align-items:start">
+      <form class="card" id="review" novalidate>
+        <div class="row between"><h3 style="margin:0">Check the details</h3><span class="chip blue">${u.esc(sourceLabel)}</span></div>
+        <p class="small muted">${lowCount ? `${lowCount} field${lowCount > 1 ? 's' : ''} highlighted in orange: please check ${lowCount > 1 ? 'them' : 'it'} against the invoice.` : 'Everything read with high confidence, but please check anyway.'}</p>
+        ${fld('supplier', 'Supplier name', f.supplier, `<input id="supplier" type="text" list="sup-list" value="${u.esc(f.supplier.value)}"><datalist id="sup-list">${S.suppliers().map((s) => `<option value="${u.esc(s.name)}">`).join('')}</datalist>`)}
+        ${fld('number', 'Invoice number', f.number, `<input id="number" type="text" value="${u.esc(f.number.value)}">`)}
+        <div class="grid grid-2" style="gap:0 16px">
+          ${fld('issueDate', 'Invoice date', f.issueDate, `<input id="issueDate" type="text" placeholder="DD/MM/YYYY" value="${f.issueDate.value ? u.fmtDate(f.issueDate.value) : ''}">`)}
+          ${fld('dueDate', 'Due date', f.dueDate, `<input id="dueDate" type="text" placeholder="DD/MM/YYYY" value="${f.dueDate.value ? u.fmtDate(f.dueDate.value) : ''}">`)}
+        </div>
+        ${fld('total', 'Total amount (RM)', f.total, `<input id="total" type="number" min="0" step="0.01" value="${f.total.value || ''}">`)}
+        <div id="checks"></div>
+        <div class="row" style="justify-content:space-between;margin-top:8px">
+          <button type="button" class="btn secondary" id="restart">Start over</button>
+          <button type="submit" class="btn">Run checks &amp; send to supplier</button>
+        </div>
+        ${isSample ? `<p class="small muted" style="margin:14px 0 0">Want to see real OCR? <a href="#" id="real">Read this sample with Tesseract.js</a> (takes a few seconds).</p>` : ''}
+        ${f.rawText ? `<details style="margin-top:14px"><summary class="small">Show text the OCR read</summary><pre class="small" style="white-space:pre-wrap;background:var(--bg-2);padding:10px;border-radius:8px;max-height:240px;overflow:auto">${u.esc(f.rawText)}</pre></details>` : ''}
+      </form>
+      <div>${previewURL ? `<img class="preview-img" src="${previewURL}" alt="Invoice preview">` : '<div class="card flat empty">No image: imported from accounting software.</div>'}</div>
+    </div>`;
+  document.querySelectorAll('#review input').forEach((inp) => inp.addEventListener('input', () => inp.closest('.field').classList.remove('low-conf', 'error')));
+  document.getElementById('restart').addEventListener('click', uploadView);
+  const real = document.getElementById('real');
+  if (real) real.addEventListener('click', async (e) => {
+    e.preventDefault();
+    readingView('Loading OCR engine…');
+    try { await runOCR(lastSource); }
+    catch (err) { view.innerHTML = `<div class="alert danger">${u.esc(err.message)}</div><button class="btn" style="margin-top:12px" onclick="location.reload()">Start over</button>`; }
+  });
+  document.getElementById('review').addEventListener('submit', (e) => { e.preventDefault(); runChecks(source); });
+}
+
+/* ---------------- 4. Checks ---------------- */
+function findSupplier(name) {
+  // Match with or without the "(demo)" label and ignoring extra spaces or capitals.
+  const norm = (s) => String(s).toLowerCase().replace(/\(demo\)/g, '').replace(/\s+/g, ' ').trim();
+  const n = norm(name);
+  return S.suppliers().find((s) => norm(s.name) === n) || null;
+}
+
+function runChecks(source) {
+  const v = (id) => document.getElementById(id).value.trim();
+  const box = document.getElementById('checks');
+  const errs = [];
+  const mark = (id) => document.getElementById('f-' + id).classList.add('error');
+  const issue = u.parseDMY(v('issueDate'));
+  const due = u.parseDMY(v('dueDate'));
+  const total = Number(v('total'));
+  if (!v('supplier')) { errs.push('Enter the supplier name.'); mark('supplier'); }
+  if (!v('number')) { errs.push('Enter the invoice number.'); mark('number'); }
+  if (!issue) { errs.push('Invoice date must be a real date in DD/MM/YYYY.'); mark('issueDate'); }
+  if (!due) { errs.push('Due date must be a real date in DD/MM/YYYY.'); mark('dueDate'); }
+  if (issue && due && due < issue) { errs.push('The due date is before the invoice date.'); mark('dueDate'); }
+  if (!(total > 0)) { errs.push('Enter the total amount in RM.'); mark('total'); }
+  if (errs.length) { box.innerHTML = `<div class="alert danger">${errs.map(u.esc).join('<br>')}</div>`; return; }
+
+  const sup = findSupplier(v('supplier'));
+  if (!sup) {
+    box.innerHTML = `<div class="alert orange"><b>${u.esc(v('supplier'))} isn't on TimeCredit yet.</b> Invite them so you can pay early and earn credits with them.
+      <div style="margin-top:10px"><button type="button" class="btn sm orange" id="invite">Invite supplier</button></div></div>`;
+    document.getElementById('invite').addEventListener('click', async () => {
+      const email = await ui.modal({
+        title: `Invite ${u.esc(v('supplier'))}`,
+        body: `<p class="small muted">We'll send them a link to register as a supplier on TimeCredit.</p><div class="field"><label for="inv-email">Supplier's email</label><input id="inv-email" type="email" placeholder="accounts@supplier.demo"></div><p class="small muted">Demo: no email is sent.</p>`,
+        actions: [{ label: 'Cancel', cls: 'secondary', value: null }, { label: 'Send invite', collect: (m) => m.querySelector('#inv-email').value || '(no email)' }],
+      });
+      if (email) ui.toast(`Invite to ${v('supplier')} recorded (demo: nothing sent)`);
+    });
+    return;
+  }
+  if (S.isDuplicate(sup.id, v('number'), me.id)) {
+    mark('number');
+    box.innerHTML = `<div class="alert danger"><b>Duplicate blocked.</b> You've already added invoice ${u.esc(v('number'))} from ${u.esc(sup.name)}. Each invoice number can only be used once per supplier.</div>`;
+    return;
+  }
+
+  const inv = S.addInvoice({ smeId: me.id, supplierId: sup.id, number: v('number').toUpperCase(), issueDate: issue, dueDate: due, amount: total, source });
+  const warnings = [];
+  if (due <= T) warnings.push(`The due date (${u.fmtDate(due)}) has passed or is today, so this invoice <b>can't be paid early</b>.`);
+  const ag = S.activeAgreement(me.id, sup.id);
+  if (!ag) warnings.push(`You don't have an active agreement with ${u.esc(sup.name)}. <a href="supplier-profile.html?id=${sup.id}">Request one</a> before paying early or asking for extra time.`);
+
+  steps(4);
+  view.innerHTML = `<div class="card" style="max-width:640px">
+    <div class="row"><span style="font-size:2rem">✓</span><h2 style="margin:0">Sent to ${u.esc(sup.name)} to confirm</h2></div>
+    <p>Invoice <b>${u.esc(inv.number)}</b> · ${u.fmtRM(inv.amount)} · due ${u.fmtDate(inv.dueDate)}</p>
+    <div class="row small" style="margin-bottom:12px"><span class="chip grey">Scanned</span><span class="muted">→</span><span class="chip blue">Confirmed</span><span class="muted">→</span><span class="chip green">Paid early</span><span class="muted">or</span><span class="chip blue">Extended</span><span class="muted">→</span><span class="chip orange">Due</span></div>
+    <ul class="small" style="padding-left:18px">
+      <li class="tick-li">✓ Not a duplicate</li><li>✓ Supplier is on TimeCredit</li>
+    </ul>
+    ${warnings.map((w) => `<div class="alert warn" style="margin-bottom:10px">${w}</div>`).join('')}
+    <p class="small muted">The supplier checks the invoice is genuine on their dashboard. ${sup.id === 'sup_susu' ? 'Demo: switch to the Susu Segar Dairy (demo) account to confirm it yourself, or use the shortcut below.' : 'Demo: use the shortcut below to simulate their confirmation.'}</p>
+    <div class="row">
+      <button class="btn secondary" id="sim">Demo shortcut: simulate supplier confirmation</button>
+      <a class="btn" href="invoice.html?id=${inv.id}">Open invoice</a>
+    </div>
+    <p style="margin:16px 0 0"><a href="scan.html">Scan another invoice</a></p></div>`;
+  document.getElementById('sim').addEventListener('click', () => { S.confirmInvoice(inv.id); location.href = 'invoice.html?id=' + inv.id; });
+}
+
+uploadView();
+</script>
+</body>
+</html>

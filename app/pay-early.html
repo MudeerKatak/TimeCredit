@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pay early – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main" id="main" style="max-width:900px"></main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/cashcheck.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script src="../assets/js/charts.js"></script>
+<script>
+const me = TC.ui.appPage({ role: 'sme', active: 'dashboard' });
+const S = TC.store, u = TC.util, ui = TC.ui, R = TC.rules;
+const main = document.getElementById('main');
+const T = u.todayISO();
+const i = S.invoice(u.qs('id'));
+
+if (!i || i.smeId !== me.id) {
+  main.innerHTML = '<div class="empty" style="padding:60px">Invoice not found. <a href="dashboard.html#payables">Back to payables</a></div>';
+} else {
+  const s = S.biz(i.supplierId);
+  const block = S.payEarlyBlock(i);
+  const a = S.activeAgreement(me.id, s.id);
+  const head = `<div class="page-head"><div class="breadcrumb"><a href="invoice.html?id=${i.id}">← Invoice ${u.esc(i.number)}</a></div>
+    <h1>Pay ${u.esc(s.name)} early</h1>
+    <div class="steps"><span class="s on"><span class="n">1</span>Choose date &amp; amount</span><span class="sep">—</span><span class="s"><span class="n">2</span>FPX B2B</span><span class="sep">—</span><span class="s"><span class="n">3</span>Credits added</span></div></div>`;
+  if (block) {
+    main.innerHTML = head + `<div class="alert warn">${u.esc(block)}</div>`;
+  } else {
+    const maxDate = u.addDays(i.dueDate, -1);
+    main.innerHTML = head + `
+      <div class="grid grid-2" style="align-items:start">
+        <div class="card">
+          <dl class="kv" style="margin-bottom:16px"><dt>Invoice</dt><dd>${u.esc(i.number)}</dd><dt>Unpaid</dt><dd>${u.fmtRM(S.remaining(i))}</dd><dt>Due date</dt><dd>${u.fmtDate(i.dueDate)}</dd></dl>
+          <div class="field"><label for="pay-date">Payment date</label><input id="pay-date" type="date" min="${T}" max="${maxDate}" value="${T}">
+            <div class="hint">Selected: <b id="pay-date-label">${u.fmtDate(T)}</b> · must be before ${u.fmtDate(i.dueDate)}</div></div>
+          <div class="field"><label for="amount">Amount to pay (RM)</label><input id="amount" type="number" min="1" step="0.01" max="${S.remaining(i)}" value="${S.remaining(i)}" ${a.partial ? '' : 'readonly'}>
+            <div class="hint">${a.partial ? 'This agreement accepts partial early payments. The rest stays in Payables with its original due date.' : 'This supplier’s agreement doesn’t accept partial early payments, so you pay the full unpaid amount.'}</div></div>
+          <div id="err" class="alert danger hidden"></div>
+        </div>
+        <div class="stack">
+          <div class="card green">
+            <div class="grid grid-2" style="gap:12px">
+              <div><div class="stat-label">Days early</div><div class="stat-value" id="o-days">–</div></div>
+              <div><div class="stat-label">Credits earned</div><div class="stat-value credits" id="o-credits">–</div><div class="stat-sub" id="o-rm"></div></div>
+            </div>
+            <div class="divider"></div>
+            <div class="row between small"><span>You pay by FPX B2B</span><b id="o-pay"></b></div>
+            <div class="row between small" style="margin-top:6px"><span>${u.esc(s.name)} receives</span><b id="o-sup"></b></div>
+            <div class="small muted" style="margin-top:6px">The supplier funds your reward from this payment. TimeCredit takes no commission on early payments.</div>
+          </div>
+          <div id="cash"></div>
+          <button class="btn block lg" id="go">Continue to FPX B2B</button>
+        </div>
+      </div>`;
+
+    const $ = (id) => document.getElementById(id);
+    function calc() {
+      const date = $('pay-date').value;
+      const amt = Number($('amount').value);
+      const errs = [];
+      if (!date || date < T || date > maxDate) errs.push(`Pick a payment date from ${u.fmtDate(T)} to ${u.fmtDate(maxDate)}.`);
+      if (!(amt > 0) || amt > S.remaining(i) + 1e-9) errs.push(`Enter an amount from RM0.01 up to ${u.fmtRM(S.remaining(i))}.`);
+      $('pay-date-label').textContent = date ? u.fmtDate(date) : '–';
+      $('err').classList.toggle('hidden', !errs.length);
+      $('err').innerHTML = errs.map(u.esc).join('<br>');
+      $('go').disabled = !!errs.length;
+      if (errs.length) return null;
+      const days = u.daysBetween(date, i.dueDate);
+      const r = R.earlyPayment(amt, days);
+      $('o-days').textContent = days;
+      $('o-credits').textContent = u.fmtTC(r.credits);
+      $('o-rm').textContent = `${u.fmtRM(r.rewardRM)} value`;
+      $('o-pay').textContent = u.fmtRM(amt);
+      $('o-sup').textContent = u.fmtRM(r.supplierReceivesRM);
+
+      const cc = TC.cashCheck.run({ cash: me.cash, payment: amt, today: T, endDate: i.originalDueDate, buffer: me.safetyBuffer, events: S.cashEvents(me.id, i.id) });
+      const cls = cc.level === 'red' ? 'danger' : cc.level === 'amber' ? 'warn' : 'ok';
+      const title = cc.level === 'red' ? 'Cash check: you could run short' : cc.level === 'amber' ? 'Cash check: below your safety buffer' : 'Cash check: OK';
+      const chart = S.hasFeature(me, 'forecast')
+        ? `<div class="chart" style="margin-top:10px">${TC.charts.line(cc.series, { buffer: me.safetyBuffer, label: 'Projected balance until the original due date' })}</div><div class="small muted">Projected balance until ${u.fmtDate(i.originalDueDate)}</div>`
+        : `<div class="small" style="margin-top:8px">See a chart of your projected balance with <a href="#" data-upgrade="premium">Premium</a>.</div>`;
+      $('cash').innerHTML = `<div class="alert ${cls}"><b>${title}</b><br>${u.esc(cc.message)}${cc.level !== 'ok' ? '<br><span class="small">This is a warning only. You can still continue.</span>' : ''}${chart}</div>`;
+      return { date, amt, days };
+    }
+    $('pay-date').addEventListener('input', calc);
+    $('amount').addEventListener('input', calc);
+    calc();
+    $('go').addEventListener('click', () => {
+      const c = calc();
+      if (!c) return;
+      sessionStorage.setItem('tc_fpx', JSON.stringify({ invId: i.id, amount: c.amt, date: c.date }));
+      location.href = 'fpx.html';
+    });
+  }
+}
+</script>
+</body>
+</html>

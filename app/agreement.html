@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agreement – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main" id="main" style="max-width:860px"></main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script>
+const me = TC.ui.appPage({ active: 'agreements' });
+const S = TC.store, u = TC.util, ui = TC.ui;
+const main = document.getElementById('main');
+const T = u.todayISO();
+
+const STATUS = {
+  draft: ['Draft – not signed yet', 'grey'],
+  pending_supplier: ['Waiting for supplier to sign', 'orange'],
+  pending_sme: ['Waiting for SME to sign', 'orange'],
+  active: ['Active', 'green'],
+  ended: ['Ended', 'grey'],
+};
+
+function render() {
+  const a = S.agreement(u.qs('id'));
+  if (!a || (a.smeId !== me.id && a.supplierId !== me.id)) { main.innerHTML = '<div class="empty" style="padding:60px">Agreement not found. <a href="agreements.html">All agreements</a></div>'; return; }
+  const role = a.smeId === me.id ? 'sme' : 'supplier';
+  const sme = S.biz(a.smeId), sup = S.biz(a.supplierId);
+  const other = role === 'sme' ? sup : sme;
+  const otherIsDemoLogin = other.id === 'sme_sarah' || other.id === 'sup_susu';
+  const active = S.isActive(a);
+  const [statusLabel, statusCls] = active ? STATUS.active : (a.status === 'active' ? ['Expired', 'grey'] : STATUS[a.status]);
+  const signing = ['draft', 'pending_supplier', 'pending_sme'].includes(a.status);
+  const mySig = role === 'sme' ? a.smeSignedAt : a.supplierSignedAt;
+  const canEditLimits = role === 'supplier' && signing;
+  const daysLeft = active ? u.daysBetween(T, a.end) : null;
+
+  const sig = (label, ts) => `<div class="card flat" style="flex:1;min-width:220px"><div class="stat-label">${label}</div>${ts ? `<div style="font-family:cursive, serif;font-size:1.3rem;color:var(--blue)">Signed</div><div class="small muted">${u.fmtDateTime(ts)}</div>` : '<div class="muted" style="margin-top:6px">Not signed yet</div>'}</div>`;
+
+  let actions = '';
+  if (signing && !mySig) {
+    actions = `<div class="card blue"><h3>Sign this agreement</h3>
+      ${role === 'sme' ? `<label class="check" style="margin-bottom:12px"><input type="checkbox" id="share" ${a.shareCashflow ? 'checked' : ''}> <span>On paid plans, let ${u.esc(sup.name)} see my cash-flow data. <span class="muted">(Optional.)</span></span></label>` : ''}
+      <label class="check" style="margin-bottom:12px"><input type="checkbox" id="agree"> <span>I've read this agreement and the <a href="../terms.html" target="_blank">Platform terms</a>, and I sign on behalf of ${u.esc(me.name)}.</span></label>
+      <div id="sign-err" class="alert danger hidden" style="margin-bottom:10px"></div>
+      <button class="btn" id="sign">Sign agreement</button></div>`;
+  } else if (signing && mySig) {
+    actions = `<div class="alert info">You've signed. Waiting for <b>${u.esc(other.name)}</b> to sign.
+      ${otherIsDemoLogin ? `<br><span class="small">Demo: switch to the ${u.esc(other.name)} account from the top-right menu to sign as them, or use the shortcut.</span>` : ''}
+      <div style="margin-top:10px"><button class="btn sm secondary" id="sim-sign">Demo shortcut: simulate ${u.esc(other.name)} signing</button></div></div>`;
+  } else if (active) {
+    const p = a.proposal;
+    if (p && p.by !== role) {
+      actions = `<div class="card orange"><h3>${u.esc(other.name)} proposed updated terms</h3>
+        <dl class="kv small"><dt>Max extension</dt><dd>${a.maxDays} → <b>${p.maxDays} days</b></dd><dt>Max invoice amount</dt><dd>${u.fmtRM(a.maxAmount)} → <b>${u.fmtRM(p.maxAmount)}</b></dd><dt>Partial early payments</dt><dd>${a.partial ? 'Accepted' : 'Not accepted'} → <b>${p.partial ? 'Accepted' : 'Not accepted'}</b></dd></dl>
+        <p class="small muted">The current terms stay until you sign the updated version.</p>
+        <div class="row"><button class="btn" id="accept-update">Sign updated version</button><button class="btn secondary" id="reject-update">Keep current terms</button></div></div>`;
+    } else if (p && p.by === role) {
+      actions = `<div class="alert info">You proposed updated terms (max ${p.maxDays} days, max ${u.fmtRM(p.maxAmount)}, partial ${p.partial ? 'accepted' : 'not accepted'}). They apply once ${u.esc(other.name)} signs.
+        <div style="margin-top:10px"><button class="btn sm secondary" id="sim-update">Demo shortcut: simulate ${u.esc(other.name)} signing</button></div></div>`;
+    } else {
+      actions = `<div class="row"><button class="btn secondary" id="propose">Propose updated terms</button></div>`;
+    }
+    if (daysLeft <= 30) {
+      const rr = a.renewalRequested;
+      actions = `<div class="alert orange" style="margin-bottom:12px"><b>Renewal reminder:</b> this agreement ends on ${u.fmtDate(a.end)} (${daysLeft} days).
+        ${!rr ? `<div style="margin-top:10px"><button class="btn sm orange" id="renew">Renew for 12 months</button></div>`
+          : rr === role ? `<div class="small" style="margin-top:6px">You asked to renew. Waiting for ${u.esc(other.name)}.</div><div style="margin-top:8px"><button class="btn sm secondary" id="sim-renew">Demo shortcut: simulate ${u.esc(other.name)} accepting</button></div>`
+          : `<div class="small" style="margin-top:6px">${u.esc(other.name)} asked to renew for another 12 months.</div><div style="margin-top:8px"><button class="btn sm orange" id="accept-renew">Accept renewal</button></div>`}
+        </div>` + actions;
+    }
+  }
+
+  main.innerHTML = `
+    <div class="page-head"><div class="breadcrumb"><a href="agreements.html">← All agreements</a></div>
+      <div class="row between"><div><h1>12-month agreement</h1>
+        <div class="row small"><span class="chip ${statusCls}">${statusLabel}</span><span class="muted">Version ${a.version} · ${u.esc(sme.name)} × ${u.esc(sup.name)}</span></div></div>
+        ${role === 'supplier' ? `<a class="btn secondary" href="sme-profile.html?id=${sme.id}">View SME profile</a>` : `<a class="btn secondary" href="supplier-profile.html?id=${sup.id}">Supplier profile</a>`}</div></div>
+    <div class="stack" style="margin-top:12px">
+      ${actions}
+      <div class="card">
+        <h3>Parties</h3>
+        <dl class="kv"><dt>SME (buyer)</dt><dd>${u.esc(sme.name)}${ui.demoTag(sme)} · SSM ${u.esc(sme.ssm)}</dd><dt>Supplier</dt><dd>${u.esc(sup.name)}${ui.demoTag(sup)} · SSM ${u.esc(sup.ssm)}</dd>
+        <dt>Period</dt><dd>${a.start ? `${u.fmtDate(a.start)} – ${u.fmtDate(a.end)}` : '12 months from the day both sides sign'}</dd></dl>
+      </div>
+      <div class="card">
+        <h3>1. Reward terms</h3>
+        <p class="small">The SME earns <b>1 Time Credit per RM1 paid, for each day paid early</b> (1,000 TC = RM1). ${u.esc(sup.name)} funds the reward from the payment and receives the amount paid minus the credits' RM value.</p>
+        <h3>2. Extension limits</h3>
+        <div class="grid grid-3">
+          <div class="field"><label for="maxDays">Max extension (days)</label><input id="maxDays" type="number" min="1" max="90" value="${a.maxDays}" ${canEditLimits ? '' : 'disabled'}></div>
+          <div class="field"><label for="maxAmount">Max invoice amount (RM)</label><input id="maxAmount" type="number" min="100" step="100" value="${a.maxAmount}" ${canEditLimits ? '' : 'disabled'}></div>
+          <div class="field"><label>Partial early payments</label><label class="switch"><input type="checkbox" id="partial" ${a.partial ? 'checked' : ''} ${canEditLimits ? '' : 'disabled'}> <span id="partial-l">${a.partial ? 'Accepted' : 'Not accepted'}</span></label></div>
+        </div>
+        <p class="small muted" style="margin:0">${canEditLimits ? `Prefilled from your default limits. You can change them for ${u.esc(sme.name)} before signing${a.smeSignedAt ? '; if you do, the SME has to sign again' : ''}.` : 'Requests within these limits (and under the supplier’s total cap) are approved instantly. Beyond them, the supplier approves or declines.'}</p>
+        <h3 style="margin-top:16px">3. Credits</h3>
+        <p class="small">${u.esc(sup.name)} recognises Time Credits earned with other participating suppliers. Credits funded by ${u.esc(sup.name)} can't be used with ${u.esc(sup.name)}. A TimeCredit fee of 8% (minimum RM5) comes out of the credits the supplier receives.</p>
+        <h3>4. Data sharing</h3>
+        <p class="small">${u.esc(sup.name)} can see ${u.esc(sme.name)}'s business details and payment history. Cash-flow data is shared only on paid plans and only with the SME's consent (currently: <b>${a.shareCashflow ? 'consent given' : 'not shared'}</b>).</p>
+        <h3>5. Ending early</h3>
+        <ul class="small">${S.TERMINATION_REASONS.map((r) => `<li>${u.esc(r)}</li>`).join('')}</ul>
+        <h3>6. Changes and renewal</h3>
+        <p class="small" style="margin:0">This agreement changes only if both sides sign an updated version. Both sides get a renewal reminder 30 days before it ends.</p>
+      </div>
+      <div class="card"><h3>Signatures</h3><div class="row" style="align-items:stretch">${sig(sme.name + ' (SME)', a.smeSignedAt)}${sig(sup.name + ' (supplier)', a.supplierSignedAt)}</div>
+        <p class="small muted" style="margin:10px 0 0">Both acceptances are time-stamped. Demo: these are simulated e-signatures.</p></div>
+    </div>`;
+
+  const $ = (id) => document.getElementById(id);
+  const limits = () => ({ maxDays: Math.floor(Number($('maxDays').value)), maxAmount: Number($('maxAmount').value), partial: $('partial').checked });
+  if ($('partial')) $('partial').addEventListener('change', () => { $('partial-l').textContent = $('partial').checked ? 'Accepted' : 'Not accepted'; });
+  if ($('sign')) $('sign').addEventListener('click', () => {
+    if (!$('agree').checked) { $('sign-err').textContent = 'Tick the box to confirm you’ve read the agreement.'; $('sign-err').classList.remove('hidden'); return; }
+    const l = limits();
+    if (!(l.maxDays >= 1 && l.maxDays <= 90) || !(l.maxAmount >= 100)) { $('sign-err').textContent = 'Check the limits: 1–90 days and at least RM100.'; $('sign-err').classList.remove('hidden'); return; }
+    const changes = role === 'supplier' ? l : { maxDays: a.maxDays, maxAmount: a.maxAmount, partial: a.partial, shareCashflow: $('share').checked };
+    const res = S.signAgreement(a.id, role, changes);
+    ui.toast(res.status === 'active' ? 'Agreement active for 12 months' : 'Signed. Waiting for the other side.');
+    render();
+  });
+  if ($('sim-sign')) $('sim-sign').addEventListener('click', () => { const r = role === 'sme' ? 'supplier' : 'sme'; S.signAgreement(a.id, r, null); ui.toast('Agreement active for 12 months'); render(); });
+  if ($('propose')) $('propose').addEventListener('click', async () => {
+    const v = await ui.modal({
+      title: 'Propose updated terms',
+      body: `<div class="field"><label>Max extension (days)</label><input id="p-days" type="number" min="1" max="90" value="${a.maxDays}"></div>
+        <div class="field"><label>Max invoice amount (RM)</label><input id="p-amt" type="number" min="100" step="100" value="${a.maxAmount}"></div>
+        <label class="switch"><input type="checkbox" id="p-part" ${a.partial ? 'checked' : ''}> Accept partial early payments</label>
+        <p class="small muted" style="margin-top:12px">The current terms stay until ${u.esc(other.name)} signs the updated version.</p>`,
+      actions: [{ label: 'Cancel', cls: 'secondary', value: null }, { label: 'Send proposal', collect: (m) => ({ maxDays: Math.floor(Number(m.querySelector('#p-days').value)), maxAmount: Number(m.querySelector('#p-amt').value), partial: m.querySelector('#p-part').checked }) }],
+    });
+    if (!v || !(v.maxDays >= 1 && v.maxDays <= 90) || !(v.maxAmount >= 100)) return;
+    S.proposeUpdate(a.id, role, v); ui.toast('Proposal sent'); render();
+  });
+  if ($('accept-update')) $('accept-update').addEventListener('click', () => { S.acceptUpdate(a.id); ui.toast('Updated agreement signed by both sides'); render(); });
+  if ($('reject-update')) $('reject-update').addEventListener('click', () => { a.proposal = null; S.save(); render(); });
+  if ($('sim-update')) $('sim-update').addEventListener('click', () => { S.acceptUpdate(a.id); ui.toast('Updated agreement signed by both sides'); render(); });
+  if ($('renew')) $('renew').addEventListener('click', () => { a.renewalRequested = role; S.save(); render(); });
+  if ($('accept-renew')) $('accept-renew').addEventListener('click', () => { S.renew(a.id); ui.toast('Renewed for another 12 months'); render(); });
+  if ($('sim-renew')) $('sim-renew').addEventListener('click', () => { S.renew(a.id); ui.toast('Renewed for another 12 months'); render(); });
+}
+render();
+</script>
+</body>
+</html>

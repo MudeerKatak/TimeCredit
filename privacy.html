@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy notice – TimeCredit</title>
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body data-root="">
+
+<section class="section">
+  <div class="container prose">
+    <div class="eyebrow">Legal</div>
+    <h1>Privacy notice</h1>
+    <div class="alert warn">Prototype draft for a student project, written with Malaysia's Personal Data Protection Act 2010 (PDPA) in mind. Not legal advice.</div>
+
+    <h2>This prototype</h2>
+    <p>Everything you type on this demo site, including registration details and scanned invoices, is stored <b>only in your own browser</b> (localStorage). Nothing is sent to a server. Invoice scanning runs in your browser too. Use <b>Reset demo data</b> in the footer to clear it.</p>
+
+    <h2>What a live TimeCredit would collect</h2>
+    <ul>
+      <li><b>Business details:</b> business name, SSM registration number, address, industry.</li>
+      <li><b>Contact details:</b> names and emails of the owner and team members.</li>
+      <li><b>Invoices:</b> supplier name, invoice number, dates and amounts, from scans or accounting sync.</li>
+      <li><b>Payments and credits:</b> early payments, extensions, credit balances and fees.</li>
+      <li><b>Cash-flow data</b> (bills, cash balance, customer payments) that SMEs enter.</li>
+      <li><b>Supplier bank account</b>, only for suppliers who cash out credits.</li>
+    </ul>
+
+    <h2>Why we use it</h2>
+    <ul>
+      <li>To run early payments, credits, extensions and agreements.</li>
+      <li>To run the cash check and, on paid plans, forecasts and reports.</li>
+      <li>To prevent fraud, such as duplicate invoices.</li>
+      <li>To handle complaints.</li>
+    </ul>
+
+    <h2>Who sees it</h2>
+    <ul>
+      <li>When an SME requests an agreement, the supplier sees the SME's basic profile and payment history.</li>
+      <li>On paid plans, the supplier also sees the SME's cash-flow data <b>only if the SME consents</b>. The SME can change this in Profile &amp; settings.</li>
+      <li>Suppliers see the invoices, payments and extension requests that involve them.</li>
+    </ul>
+
+    <h2>Your choices</h2>
+    <p>You can ask to see or correct your data, withdraw consent for sharing cash-flow data, or make a complaint through the <a href="help.html#complaints">complaints form</a>.</p>
+
+    <div class="disclosure-box" id="disc"></div>
+  </div>
+</section>
+
+<script src="assets/js/util.js"></script>
+<script src="assets/js/rules.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>TC.ui.publicPage(''); document.getElementById('disc').textContent = TC.ui.DISCLOSURE;</script>
+</body>
+</html>

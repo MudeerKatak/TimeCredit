@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main">
+  <div class="page-head">
+    <div class="row between">
+      <div>
+        <h1 id="hello"></h1>
+        <div class="row small"><span class="chip blue" id="badge"></span><span class="muted" id="sub"></span></div>
+      </div>
+      <div class="row">
+        <a class="btn secondary" href="marketplace.html">Find suppliers</a>
+        <a class="btn" href="scan.html">Scan invoice</a>
+      </div>
+    </div>
+  </div>
+  <div id="notices" class="stack" style="margin:16px 0"></div>
+
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-tab="credits">Time Credits</button>
+    <button class="tab" data-tab="cash">Cash balance</button>
+    <button class="tab" data-tab="payables">Payables</button>
+    <button class="tab" data-tab="forecast">Forecast <span class="lock" id="fc-lock"></span></button>
+  </div>
+
+  <section data-panel="credits"></section>
+  <section data-panel="cash" class="hidden"></section>
+  <section data-panel="payables" class="hidden"></section>
+  <section data-panel="forecast" class="hidden"></section>
+</main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/cashcheck.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script src="../assets/js/charts.js"></script>
+<script>
+const me = TC.ui.appPage({ role: 'sme', active: 'dashboard' });
+const S = TC.store, u = TC.util, ui = TC.ui;
+const T = u.todayISO();
+const panel = (k) => document.querySelector(`[data-panel="${k}"]`);
+
+/* ---------------- header ---------------- */
+document.getElementById('hello').textContent = me.name;
+const myAgreements = S.agreementsFor(me.id).filter((a) => a.status !== 'ended');
+const activeCount = myAgreements.filter(S.isActive).length;
+document.getElementById('badge').textContent = `${new Set(myAgreements.map((a) => a.supplierId)).size} suppliers · ${activeCount} active agreements`;
+document.getElementById('sub').textContent = `${me.location} · ${S.PLANS[me.plan].name} plan`;
+document.getElementById('fc-lock').textContent = S.hasFeature(me, 'forecast') ? '' : '🔒';
+
+/* ---------------- notices ---------------- */
+const notices = [];
+if (u.qs('welcome')) notices.push(`<div class="alert ok"><b>Welcome to TimeCredit!</b> Start by finding your suppliers in the <a href="marketplace.html">supplier marketplace</a> and requesting a 12-month agreement, then <a href="scan.html">scan an invoice</a>.</div>`);
+myAgreements.filter((a) => S.isActive(a) && u.daysBetween(T, a.end) <= 30).forEach((a) => {
+  const s = S.biz(a.supplierId);
+  notices.push(`<div class="alert orange"><b>Renewal reminder:</b> your agreement with ${u.esc(s.name)} ends on ${u.fmtDate(a.end)} (${u.daysBetween(T, a.end)} days). <a href="agreement.html?id=${a.id}">Review and renew</a></div>`);
+});
+const pending = S.db().requests.filter((r) => r.smeId === me.id && r.status === 'pending');
+pending.forEach((r) => {
+  const i = S.invoice(r.invoiceId), s = S.biz(r.supplierId);
+  notices.push(`<div class="alert info">Waiting for <b>${u.esc(s.name)}</b> to approve ${r.days} extra days on ${u.esc(i.number)}. ${u.fmtTC(r.needed)} are on hold. <a href="invoice.html?id=${i.id}">View</a></div>`);
+});
+S.db().agreements.filter((a) => a.smeId === me.id && (a.status === 'pending_sme' || a.proposal && a.proposal.by === 'supplier')).forEach((a) => {
+  notices.push(`<div class="alert orange">${u.esc(S.biz(a.supplierId).name)} is waiting for you to sign an agreement. <a href="agreement.html?id=${a.id}">Review and sign</a></div>`);
+});
+document.getElementById('notices').innerHTML = notices.join('');
+if (u.qs('upgrade')) ui.upgrade(u.qs('upgrade'));
+
+/* ---------------- tabs ---------------- */
+document.querySelectorAll('[data-tab]').forEach((t) => t.addEventListener('click', () => {
+  if (t.dataset.tab === 'forecast' && S.hasFeature(me, 'forecast')) { location.href = 'analytics.html'; return; }
+  document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('active', x === t));
+  document.querySelectorAll('[data-panel]').forEach((p) => p.classList.toggle('hidden', p.dataset.panel !== t.dataset.tab));
+  history.replaceState(null, '', '#' + t.dataset.tab);
+}));
+
+/* ---------------- Time Credits tab ---------------- */
+function renderCredits() {
+  const bal = S.balance(me.id);
+  const invs = S.invoicesForSme(me.id).filter((i) => !i.rejected);
+
+  // Credits earned each month (last 6 months)
+  const months = [];
+  for (let k = 5; k >= 0; k--) {
+    const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    months.push({ key, label: u.monthLabel(key + '-01'), value: 0 });
+  }
+  S.txFor(me.id).filter((t) => t.type === 'early_payment' && t.tc > 0).forEach((t) => {
+    const m = months.find((x) => x.key === t.date.slice(0, 7));
+    if (m) m.value += t.tc;
+  });
+
+  // Credit planner
+  const bySup = {};
+  invs.forEach((i) => { (bySup[i.supplierId] = bySup[i.supplierId] || []).push(i); });
+  const paidRows = [], unpaidRows = [];
+  Object.entries(bySup).forEach(([sid, list]) => {
+    const s = S.biz(sid);
+    const earned = list.reduce((n, i) => n + i.payments.reduce((m, p) => m + p.credits, 0), 0);
+    const withPaid = list.filter((i) => i.paid > 0).sort((a, b) => (a.issueDate < b.issueDate ? 1 : -1));
+    if (withPaid.length) {
+      const i = withPaid[0];
+      const pct = Math.round((i.paid / i.amount) * 100);
+      paidRows.push(`<div class="prow"><div style="flex:1"><a href="supplier-account.html?id=${sid}">${u.esc(s.name)}</a>${ui.demoTag(s)}
+        <div class="small muted">${u.esc(i.number)} · ${pct}% paid early · <span class="credits">+${u.fmtTC(earned)}</span></div>
+        <div class="bar"><span style="width:${pct}%"></span></div></div><b class="nowrap">${pct}%</b></div>`);
+    }
+    list.filter((i) => i.confirmed && S.remaining(i) > 0).forEach((i) => {
+      const pct = Math.round((S.remaining(i) / i.amount) * 100);
+      const p = S.pendingRequestFor(i.id);
+      const btn = p ? '<span class="chip orange">Pending</span>' : `<a class="btn sm" href="extend.html?id=${i.id}">Use credits</a>`;
+      unpaidRows.push(`<div class="prow"><div style="flex:1"><a href="supplier-account.html?id=${sid}">${u.esc(s.name)}</a>${ui.demoTag(s)}
+        <div class="small muted">${u.esc(i.number)} · ${pct < 100 ? 'remaining ' + pct + '% · ' : ''}${u.fmtRM(S.remaining(i))} · due ${u.fmtDate(i.dueDate)}</div></div>${btn}</div>`);
+    });
+  });
+  const earlyTotal = invs.reduce((n, i) => n + i.paid, 0);
+  const openTotal = invs.filter((i) => i.confirmed).reduce((n, i) => n + S.remaining(i), 0);
+
+  panel('credits').innerHTML = `
+    <div class="grid grid-2">
+      <div class="card">
+        <div class="stat-label">Time Credits balance</div>
+        <div class="stat-value credits">${u.fmtTC(bal.available)}</div>
+        <div class="stat-sub">${u.fmtRM(TC.rules.creditsToRM(bal.available))} value</div>
+        ${bal.held ? `<div class="small" style="margin-top:6px"><span class="chip orange">${u.fmtTC(bal.held)} on hold</span> for requests waiting for approval</div>` : ''}
+        <p class="small muted" style="margin:12px 0 0">Credits are used for payment extensions and can't be withdrawn as cash.</p>
+        <div class="divider"></div>
+        <div class="small muted">1,000 TC = RM1 · Earn: RM paid × days early · Spend: RM × extra days</div>
+      </div>
+      <div class="card">
+        <div class="row between"><h3 style="margin:0">Credits earned each month</h3><a class="small" href="transactions.html">History</a></div>
+        <div class="chart">${TC.charts.bars(months, { unit: ' TC', label: 'Credits earned each month', empty: 'No credits earned yet. Pay an invoice early to start.' })}</div>
+      </div>
+    </div>
+
+    <h2 style="margin-top:28px;font-size:1.3rem">Credit planner</h2>
+    <div class="planner">
+      <div class="col paid"><h3>Paid suppliers <span class="small muted">(where you earned credits)</span></h3>
+        ${paidRows.join('') || '<div class="empty">No early payments yet. Pay a confirmed invoice early to earn credits.</div>'}</div>
+      <div class="col unpaid"><h3>Unpaid suppliers <span class="small muted">(where you could use credits)</span></h3>
+        ${unpaidRows.join('') || '<div class="empty">No open invoices.</div>'}</div>
+    </div>
+    <div class="card flat" style="margin-top:16px">
+      <div class="flow">
+        <div class="node"><span class="small muted">Early payments</span><b>${u.fmtRM(earlyTotal)}</b></div>
+        <span class="arrow">→</span>
+        <div class="node"><span class="small muted">Credit balance</span><b class="credits">${u.fmtTC(bal.available)}</b></div>
+        <span class="arrow">→</span>
+        <div class="node"><span class="small muted">Unpaid invoices</span><b>${u.fmtRM(openTotal)}</b></div>
+      </div>
+    </div>`;
+}
+
+/* ---------------- Cash tab ---------------- */
+function renderCash() {
+  const end = u.addDays(T, 30);
+  const ev = S.cashEvents(me.id, null).filter((e) => e.date >= T && e.date <= end).sort((a, b) => (a.date < b.date ? -1 : 1));
+  const outlook = TC.cashCheck.run({ cash: me.cash, payment: 0, today: T, endDate: end, buffer: me.safetyBuffer, events: S.cashEvents(me.id, null) });
+  const bills = ev.filter((e) => e.amount < 0);
+  const rcv = S.db().receivables.filter((r) => r.smeId === me.id).sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1));
+  const level = outlook.level === 'red' ? 'danger' : outlook.level === 'amber' ? 'warn' : 'ok';
+  panel('cash').innerHTML = `
+    <div class="grid grid-3">
+      <div class="card"><div class="stat-label">Cash in bank (you update this)</div><div class="stat-value">${u.fmtRM(me.cash)}</div>
+        <button class="btn ghost sm" id="edit-cash" style="margin-top:6px;padding-left:0">Update cash balance</button></div>
+      <div class="card"><div class="stat-label">Bills in the next 30 days</div><div class="stat-value">${u.fmtRM(-bills.reduce((n, e) => n + e.amount, 0))}</div><div class="stat-sub">${bills.length} bills</div></div>
+      <div class="card"><div class="stat-label">Lowest projected balance (30 days)</div><div class="stat-value" style="color:${outlook.lowest < 0 ? 'var(--red)' : 'var(--text)'}">${u.fmtRM(outlook.lowest)}</div><div class="stat-sub">on ${u.fmtDate(outlook.lowestDate)} · safety buffer ${u.fmtRM(me.safetyBuffer)}</div></div>
+    </div>
+    <div class="alert ${level}" style="margin-top:16px">${outlook.level === 'ok' ? 'No cash shortfall expected in the next 30 days.' : outlook.level === 'red' ? `You're projected to be ${u.fmtRM(-outlook.lowest)} short on ${u.fmtDate(outlook.lowestDate)}${outlook.lowestLabel ? ' when your ' + u.esc(outlook.lowestLabel) + ' is due' : ''}.` : `Your cash dips to ${u.fmtRM(outlook.lowest)} on ${u.fmtDate(outlook.lowestDate)}, below your safety buffer.`} <span class="muted small">Only customer payments marked confirmed are counted.</span></div>
+    <div class="grid grid-2" style="margin-top:16px;align-items:start">
+      <div><h3>Upcoming bills</h3><div class="table-wrap"><table><thead><tr><th>Due</th><th>Bill</th><th class="num">Amount</th></tr></thead><tbody>
+        ${bills.map((e) => `<tr><td>${u.fmtDate(e.date)}</td><td>${u.esc(e.name)}${e.ref ? ' <span class="muted small">' + u.esc(e.ref) + '</span>' : ''}</td><td class="num">${u.fmtRM(-e.amount)}</td></tr>`).join('') || '<tr><td colspan="3" class="empty">No bills in the next 30 days.</td></tr>'}
+      </tbody></table></div></div>
+      <div><h3>Customer payments coming in</h3><div class="table-wrap"><table><thead><tr><th>Expected</th><th>From</th><th class="num">Amount</th><th>Confirmed?</th></tr></thead><tbody>
+        ${rcv.map((r) => `<tr><td>${u.fmtDate(r.dueDate)}</td><td>${u.esc(r.customer)}<div class="small muted">${u.esc(r.ref)}</div></td><td class="num">${u.fmtRM(r.amount)}</td><td><label class="switch"><input type="checkbox" data-rcv="${r.id}" ${r.confirmed ? 'checked' : ''}></label></td></tr>`).join('') || '<tr><td colspan="4" class="empty">No customer payments recorded.</td></tr>'}
+      </tbody></table></div>
+      <p class="small muted">Mark a payment as confirmed only when the customer has committed to the date. The cash check ignores unconfirmed payments.</p></div>
+    </div>`;
+  document.getElementById('edit-cash').addEventListener('click', async () => {
+    const v = await ui.modal({ title: 'Update cash balance', body: `<div class="field"><label for="cash-in">Cash in bank today (RM)</label><input id="cash-in" type="number" min="0" step="0.01" value="${me.cash}"></div>`, actions: [{ label: 'Cancel', cls: 'secondary', value: null }, { label: 'Save', collect: (m) => m.querySelector('#cash-in').value }] });
+    if (v == null || v === '' || isNaN(Number(v)) || Number(v) < 0) return;
+    me.cash = TC.rules.round2(Number(v)); S.save(); renderCash(); ui.toast('Cash balance updated');
+  });
+  panel('cash').querySelectorAll('[data-rcv]').forEach((c) => c.addEventListener('change', () => {
+    S.db().receivables.find((r) => r.id === c.dataset.rcv).confirmed = c.checked; S.save(); renderCash();
+  }));
+}
+
+/* ---------------- Payables tab ---------------- */
+function renderPayables(showAll) {
+  const invs = S.invoicesForSme(me.id).filter((i) => showAll || (S.remaining(i) > 0 && !i.rejected)).sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1));
+  panel('payables').innerHTML = `
+    <div class="row between" style="margin-bottom:12px">
+      <label class="switch"><input type="checkbox" id="show-all" ${showAll ? 'checked' : ''}> Show paid and rejected invoices</label>
+      <a class="btn sm" href="scan.html">Scan invoice</a>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Invoice</th><th class="num">Amount</th><th class="num">Unpaid</th><th>Due date</th><th>Status</th><th></th></tr></thead><tbody>
+    ${invs.map((i) => { const s = S.biz(i.supplierId); return `<tr><td>${u.esc(s.name)}${ui.demoTag(s)}</td><td>${u.esc(i.number)}</td><td class="num">${u.fmtRM(i.amount)}</td><td class="num">${u.fmtRM(S.remaining(i))}</td><td>${u.fmtDate(i.dueDate)}${i.dueDate !== i.originalDueDate ? '<div class="small muted">was ' + u.fmtDate(i.originalDueDate) + '</div>' : ''}</td><td>${ui.statusChip(i)}</td><td><a class="btn sm secondary" href="invoice.html?id=${i.id}">View</a></td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">No invoices yet. <a href="scan.html">Scan your first invoice</a>.</td></tr>'}
+    </tbody></table></div>`;
+  document.getElementById('show-all').addEventListener('change', (e) => renderPayables(e.target.checked));
+}
+
+/* ---------------- Forecast tab (locked on Free) ---------------- */
+function renderForecast() {
+  const fake = TC.cashCheck.run({ cash: me.cash, payment: 0, today: T, endDate: u.addDays(T, 30), buffer: me.safetyBuffer, events: S.cashEvents(me.id, null) });
+  panel('forecast').innerHTML = ui.gate(me, 'forecast', `<h3>30-day cash-flow forecast</h3><div class="chart">${TC.charts.line(fake.series, { buffer: me.safetyBuffer })}</div>`, 'Forecast is a Premium feature');
+}
+
+renderCredits(); renderCash(); renderPayables(false); renderForecast();
+const startTab = location.hash.slice(1);
+if (['cash', 'payables', 'forecast'].includes(startTab)) document.querySelector(`[data-tab="${startTab}"]`).click();
+</script>
+</body>
+</html>

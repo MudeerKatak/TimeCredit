@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transaction history – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main">
+  <div class="page-head">
+    <div class="row between">
+      <div><h1>Transaction history</h1><p class="muted" style="margin:0">Every early payment, credit, extension, fee and agreement on your account.</p></div>
+      <button class="btn secondary" id="csv"></button>
+    </div>
+  </div>
+  <div class="row" style="margin:16px 0">
+    <select id="type" style="width:auto"></select>
+    <input id="q" type="search" placeholder="Search supplier, invoice&hellip;" style="flex:1;min-width:200px">
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr><th>Date</th><th>Description</th><th class="num">Cash (RM)</th><th class="num">Credits (TC)</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table></div>
+</main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script>
+const me = TC.ui.appPage({ active: 'history' });
+const S = TC.store, u = TC.util, ui = TC.ui;
+const all = S.txFor(me.id);
+const TYPES = {
+  early_payment: 'Early payments', reward_funded: 'Early payments received', extension: 'Extensions',
+  extension_requested: 'Extension requests', extension_declined: 'Declined requests', credits_received: 'Credits received',
+  cash_out: 'Cash-outs', invoice_scanned: 'Invoices scanned', invoice_confirmed: 'Invoices confirmed', invoice_rejected: 'Invoices rejected',
+  agreement: 'Agreements', plan: 'Plan changes', account: 'Account',
+};
+const present = [...new Set(all.map((t) => t.type))];
+document.getElementById('type').innerHTML = '<option value="">All types</option>' + present.map((t) => `<option value="${t}">${TYPES[t] || t}</option>`).join('');
+
+const canCsv = S.hasFeature(me, 'csv');
+const csvBtn = document.getElementById('csv');
+csvBtn.innerHTML = canCsv ? 'Download CSV' : '🔒 Download CSV (Premium)';
+csvBtn.addEventListener('click', () => {
+  if (!canCsv) return ui.upgrade('premium');
+  u.downloadCSV(`timecredit-transactions-${u.todayISO()}.csv`, [['Date', 'Type', 'Description', 'Details', 'RM', 'Credits (TC)']].concat(filtered().map((t) => [u.fmtDateTime(t.date), TYPES[t.type] || t.type, t.title, t.detail, t.rm, t.tc])));
+});
+
+function filtered() {
+  const ty = document.getElementById('type').value;
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  return all.filter((t) => (!ty || t.type === ty) && (!q || (t.title + ' ' + t.detail).toLowerCase().includes(q)));
+}
+function render() {
+  document.getElementById('rows').innerHTML = filtered().map((t) => `<tr>
+    <td class="nowrap">${u.fmtDateTime(t.date)}</td>
+    <td><b>${u.esc(t.title)}</b><div class="small muted">${u.esc(t.detail || '')}</div></td>
+    <td class="num">${t.rm ? `<span style="color:${t.rm > 0 ? 'var(--green)' : 'inherit'}">${t.rm > 0 ? '+' : ''}${u.fmtRM(t.rm)}</span>` : '<span class="muted">–</span>'}</td>
+    <td class="num">${t.tc ? `<span class="${t.tc > 0 ? 'credits' : ''}">${t.tc > 0 ? '+' : '−'}${u.fmtNum(Math.abs(t.tc))}</span>` : '<span class="muted">–</span>'}</td></tr>`).join('')
+    || '<tr><td colspan="4" class="empty">No transactions match.</td></tr>';
+}
+document.getElementById('type').addEventListener('change', render);
+document.getElementById('q').addEventListener('input', render);
+render();
+</script>
+</body>
+</html>

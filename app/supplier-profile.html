@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Supplier profile – TimeCredit</title>
+<link rel="stylesheet" href="../assets/css/styles.css">
+</head>
+<body data-root="../">
+<main class="container app-main" id="main" style="max-width:900px"></main>
+
+<script src="../assets/js/util.js"></script>
+<script src="../assets/js/rules.js"></script>
+<script src="../assets/js/store.js"></script>
+<script src="../assets/js/ui.js"></script>
+<script>
+const me = TC.ui.appPage({ role: 'sme', active: 'marketplace' });
+const S = TC.store, u = TC.util, ui = TC.ui;
+const main = document.getElementById('main');
+const s = S.biz(u.qs('id'));
+
+if (!s || s.type !== 'supplier') {
+  main.innerHTML = '<div class="empty" style="padding:60px">Supplier not found. <a href="marketplace.html">Back to marketplace</a></div>';
+} else {
+  const a = S.agreementBetween(me.id, s.id);
+  const action = S.isActive(a)
+    ? `<a class="btn" href="supplier-account.html?id=${s.id}">Open supplier account</a><a class="btn secondary" href="agreement.html?id=${a.id}">View agreement</a>`
+    : a ? `<a class="btn" href="agreement.html?id=${a.id}">Continue agreement</a>`
+    : `<button class="btn" id="request">Request agreement</button>`;
+  main.innerHTML = `
+    <div class="page-head"><div class="breadcrumb"><a href="marketplace.html">← Marketplace</a></div>
+      <div class="row between"><div><h1>${u.esc(s.name)}${ui.demoTag(s)}</h1>
+        <div class="row small"><span class="chip">${u.esc(S.CATEGORY_LABELS[s.category] || s.category)}</span><span class="muted">${u.esc(s.location)} · on TimeCredit since ${u.fmtDate(s.joined)}</span></div></div>
+      <div class="row">${action}</div></div></div>
+    <div class="grid grid-2" style="align-items:start;margin-top:12px">
+      <div class="card">
+        <h3>About</h3><p>${u.esc(s.description || 'No description yet.')}</p>
+        <h3>Products supplied</h3>
+        <ul>${(s.products || []).map((p) => `<li>${u.esc(p)}</li>`).join('') || '<li class="muted">Not listed yet</li>'}</ul>
+      </div>
+      <div class="stack">
+        <div class="card green">
+          <h3>Early-payment reward terms</h3>
+          <p class="small" style="margin:0">Standard TimeCredit terms: you earn <b>1 credit per RM1 paid, for each day early</b>. ${u.esc(s.name)} funds the reward from your payment.</p>
+          <p class="small muted" style="margin:8px 0 0">Example: RM5,000 paid 10 days early → 50,000 TC; ${u.esc(s.name)} receives RM4,950.</p>
+        </div>
+        <div class="card">
+          <h3>Default extension limits</h3>
+          <dl class="kv small">
+            <dt>Max extension</dt><dd>${s.defaults.maxDays} days</dd>
+            <dt>Max invoice amount</dt><dd>${u.fmtRM(s.defaults.maxAmount)}</dd>
+            <dt>Partial early payments</dt><dd>${s.defaults.partial ? 'Accepted' : 'Not accepted'}</dd>
+          </dl>
+          <p class="small muted" style="margin:8px 0 0">The supplier can adjust these for you before signing. Requests within your agreement's limits are approved instantly.</p>
+        </div>
+      </div>
+    </div>`;
+  const req = document.getElementById('request');
+  if (req) req.addEventListener('click', () => {
+    const ag = S.draftAgreement(me.id, s.id);
+    location.href = 'agreement.html?id=' + ag.id;
+  });
+}
+</script>
+</body>
+</html>

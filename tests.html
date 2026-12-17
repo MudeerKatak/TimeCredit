@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TimeCredit – rule self-test</title>
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body>
+<main class="container section">
+  <h1>Rule self-test</h1>
+  <p class="muted">Checks the TimeCredit formulas against the worked example in the report, plus edge cases. Every row should say PASS.</p>
+  <p id="summary"></p>
+  <div class="table-wrap"><table><thead><tr><th>Check</th><th>Expected</th><th>Got</th><th>Result</th></tr></thead><tbody id="out"></tbody></table></div>
+  <p style="margin-top:20px"><a href="index.html">&larr; Back to site</a></p>
+</main>
+<footer class="site-footer"><div class="container"><p class="disclosure">Time Credits are limited-purpose rewards funded by participating suppliers. TimeCredit is not approved by Bank Negara Malaysia under section 11 of the Financial Services Act 2013 and does not lend money.</p></div></footer>
+<script src="assets/js/util.js"></script>
+<script src="assets/js/rules.js"></script>
+<script src="assets/js/cashcheck.js"></script>
+<script src="assets/js/store.js"></script>
+<script>
+  const R = TC.rules, u = TC.util;
+  const rows = [];
+  const eq = (name, expected, got) => rows.push({ name, expected, got, ok: JSON.stringify(expected) === JSON.stringify(got) });
+
+  // Report example: RM5,000 paid 10 days early
+  const ep = R.earlyPayment(5000, 10);
+  eq('RM5,000 paid 10 days early → credits', 50000, ep.credits);
+  eq('… RM value of credits', 50, ep.rewardRM);
+  eq('… supplier receives', 4950, ep.supplierReceivesRM);
+
+  // Report example: spend 50,000 credits for 10 extra days on RM5,000
+  const ex = R.extension(5000, 10);
+  eq('RM5,000 extended 10 days → credits needed', 50000, ex.needed);
+  eq('… fee (8% = RM4, minimum RM5)', 5, ex.feeRM);
+  eq('… supplier gets credits', 45000, ex.supplierCredits);
+  eq('… supplier gets RM value', 45, ex.supplierRM);
+
+  // Fee above minimum: RM20,000 × 10 days = 200,000 TC = RM200 → fee RM16
+  const big = R.extension(20000, 10);
+  eq('RM20,000 × 10 days → fee 8% of RM200', 16, big.feeRM);
+  eq('… supplier gets 184,000 TC', 184000, big.supplierCredits);
+
+  // Minimum rule: credits worth RM5 or less are blocked
+  eq('RM500 × 10 days = 5,000 TC (RM5) → blocked', false, R.extension(500, 10).aboveMinimum);
+  eq('RM501 × 10 days = 5,010 TC → allowed', true, R.extension(501, 10).aboveMinimum);
+
+  // Cents and partial payment
+  eq('RM1,234.56 × 3 days → 3,703 TC (rounded down)', 3703, R.earlyPayment(1234.56, 3).credits);
+  eq('Partial: RM3,000 of RM10,000 paid 10 days early → 30,000 TC', 30000, R.earlyPayment(3000, 10).credits);
+  eq('… supplier receives RM2,970', 2970, R.earlyPayment(3000, 10).supplierReceivesRM);
+
+  // Decision rules
+  const base = { hasAgreement: true, usableCredits: 100000, needed: 50000, aboveMinimum: true, days: 10, amountRM: 5000, agreement: { maxDays: 14, maxAmount: 8000 }, outstandingRM: 6450, capRM: 12000 };
+  eq('Within agreement and under cap → instant', 'instant', R.decideExtension(base).outcome);
+  eq('Over max days → manual', 'manual', R.decideExtension({ ...base, days: 20 }).outcome);
+  eq('Over max invoice amount → manual', 'manual', R.decideExtension({ ...base, amountRM: 9000 }).outcome);
+  eq('Within agreement but over cap → manual (cap note)', ['manual', 'over_cap'], (() => { const d = R.decideExtension({ ...base, outstandingRM: 11450 }); return [d.outcome, d.reasons[0].code]; })());
+  eq('No agreement → blocked', 'blocked', R.decideExtension({ ...base, hasAgreement: false }).outcome);
+  eq('Not enough credits → blocked', 'blocked', R.decideExtension({ ...base, usableCredits: 1000 }).outcome);
+  eq('Only own-supplier credits → own_credits message', 'own_credits', R.decideExtension({ ...base, usableCredits: 0, onlyOwnCredits: true }).reasons[0].code);
+  eq('Worth RM5 or less → blocked', 'blocked', R.decideExtension({ ...base, aboveMinimum: false }).outcome);
+
+  // Lot picking never uses the supplier's own credits
+  const lots = [
+    { id: 'a', source: 'S1', available: 30000, date: '2026-01-01' },
+    { id: 'b', source: 'S2', available: 20000, date: '2026-02-01' },
+    { id: 'c', source: 'S3', available: 40000, date: '2026-03-01' },
+  ];
+  eq('Spend 50,000 at S1 → skips S1’s credits, oldest first', [{ lotId: 'b', amount: 20000 }, { lotId: 'c', amount: 30000 }], R.pickLots(lots, 'S1', 50000));
+  eq('Spend 70,000 at S1 → not enough (null)', null, R.pickLots(lots, 'S1', 70000));
+
+  // Cash check
+  const T = '2026-12-18';
+  const events = [
+    { date: '2026-12-22', amount: -1200, label: 'dairy bill' },
+    { date: '2026-12-23', amount: -3500, label: 'shop rent' },
+    { date: '2026-12-24', amount: -7000, label: 'flour bill' },
+    { date: '2026-12-25', amount: 4200, label: 'Kafe Sudut (demo) payment' },
+  ];
+  const red = TC.cashCheck.run({ cash: 16000, payment: 5000, today: T, endDate: '2026-12-27', buffer: 2000, events });
+  eq('Cash check red: lowest −RM700 on 24/12/2026 (flour bill)', ['red', -700, '2026-12-24', 'flour bill'], [red.level, red.lowest, red.lowestDate, red.lowestLabel]);
+  const amber = TC.cashCheck.run({ cash: 16000, payment: 3000, today: T, endDate: '2026-12-27', buffer: 2000, events });
+  eq('Cash check amber: lowest RM1,300 < buffer RM2,000', ['amber', 1300], [amber.level, amber.lowest]);
+  const ok = TC.cashCheck.run({ cash: 16000, payment: 1000, today: T, endDate: '2026-12-27', buffer: 2000, events });
+  eq('Cash check OK: lowest RM3,300', ['ok', 3300], [ok.level, ok.lowest]);
+  eq('Red message wording', 'Paying early leaves you RM700.00 short on 24/12/2026 when your flour bill is due.', red.message);
+
+  // Dates
+  eq('Date format DD/MM/YYYY', '01/11/2026', u.fmtDate('2026-11-01'));
+  eq('Parse 31/02/2026 → invalid', null, u.parseDMY('31/02/2026'));
+  eq('RM5,000 due 01/11/2026 + 10 days', '2026-11-11', u.addDays('2026-11-01', 10));
+
+  // ---- End-to-end through the real app code, on a scratch copy of the demo data ----
+  // The demo clock is set to 15/10/2026 so the 01/11/2026 due date is still in the future.
+  // Your own demo data is saved first and put back at the end.
+  const DATA_KEY = 'timecredit_demo_v2';
+  const savedData = localStorage.getItem(DATA_KEY);
+  try {
+    u.setToday('2026-10-15');
+    const S = TC.store;
+    S.reset();
+
+    // 1. Sarah's Bakehouse (demo) pays a RM5,000 Manis Sugar Supply (demo) invoice 10 days early.
+    const pay = S.addInvoice({ smeId: 'sme_sarah', supplierId: 'sup_manis', number: 'TEST-PAY-1', issueDate: '2026-10-02', dueDate: '2026-11-01', amount: 5000, source: 'test' });
+    S.confirmInvoice(pay.id);
+    const before = S.balance('sme_sarah').total;
+    const p = S.payEarly(pay.id, 5000, '2026-10-22');
+    eq('App: RM5,000 paid on 22/10/2026, due 01/11/2026 → days early', 10, p.days);
+    eq('App: … credits added to Sarah', 50000, S.balance('sme_sarah').total - before);
+    eq('App: … credits worth RM50', 50, p.rewardRM);
+    eq('App: … Manis Sugar Supply (demo) receives RM4,950', 4950, p.supplierReceivesRM);
+
+    // 2. She spends 50,000 TC for 10 extra days on a RM5,000 Susu Segar Dairy (demo) invoice due 01/11/2026.
+    const ext = S.addInvoice({ smeId: 'sme_sarah', supplierId: 'sup_susu', number: 'TEST-EXT-1', issueDate: '2026-10-02', dueDate: '2026-11-01', amount: 5000, source: 'test' });
+    S.confirmInvoice(ext.id);
+    const susuBefore = S.balance('sup_susu').total;
+    const sarahBefore = S.balance('sme_sarah').total;
+    const r = S.requestExtension(ext.id, 10);
+    eq('App: extension outcome (within agreement and cap)', 'instant', r.outcome);
+    eq('App: … credits spent by Sarah', 50000, sarahBefore - S.balance('sme_sarah').total);
+    eq('App: … TimeCredit fee', 5, r.request.feeRM);
+    eq('App: … Susu Segar Dairy (demo) receives 45,000 TC', 45000, S.balance('sup_susu').total - susuBefore);
+    eq('App: … worth RM45', 45, r.request.supplierCredits / 1000);
+    eq('App: … due date moves 01/11/2026 → 11/11/2026', ['01/11/2026', '11/11/2026'], [u.fmtDate(S.invoice(ext.id).extensions[0].from), u.fmtDate(S.invoice(ext.id).dueDate)]);
+  } catch (e) {
+    eq('App end-to-end scenario ran without errors', 'no error', String(e.message || e));
+  } finally {
+    u.setToday(null);
+    if (savedData === null) localStorage.removeItem(DATA_KEY); else localStorage.setItem(DATA_KEY, savedData);
+  }
+
+  const out = document.getElementById('out');
+  out.innerHTML = rows.map((r) => `<tr><td>${u.esc(r.name)}</td><td><code>${u.esc(JSON.stringify(r.expected))}</code></td><td><code>${u.esc(JSON.stringify(r.got))}</code></td><td><span class="chip ${r.ok ? 'green' : 'red'}">${r.ok ? 'PASS' : 'FAIL'}</span></td></tr>`).join('');
+  const failed = rows.filter((r) => !r.ok).length;
+  document.getElementById('summary').innerHTML = failed
+    ? `<span class="chip red">${failed} of ${rows.length} failed</span>`
+    : `<span class="chip green">All ${rows.length} checks passed</span>`;
+  document.title = failed ? `FAIL (${failed}) – TimeCredit self-test` : 'PASS – TimeCredit self-test';
+</script>
+</body>
+</html>

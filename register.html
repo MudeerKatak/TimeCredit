@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Register – TimeCredit</title>
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body data-root="">
+
+<section class="section">
+  <div class="container" style="max-width:640px">
+    <h1>Create your business account</h1>
+    <p class="muted">Free to start. Takes about two minutes. <a href="login.html">Already registered? Log in</a></p>
+
+    <form id="rform" class="card" novalidate style="margin-top:20px">
+      <div class="field">
+        <label>Account type</label>
+        <div class="radio-cards">
+          <label class="radio-card"><input type="radio" name="type" value="sme" checked><span><b>SME (buyer)</b><br><span class="small muted">Pay suppliers early, earn credits, get extra time elsewhere.</span></span></label>
+          <label class="radio-card"><input type="radio" name="type" value="supplier"><span><b>Supplier</b><br><span class="small muted">Offer early-payment rewards, approve extensions, cash out credits.</span></span></label>
+        </div>
+      </div>
+
+      <div class="field"><label for="r-name">Business name</label><input id="r-name" type="text" autocomplete="organization" placeholder="e.g. Kedai Roti Contoh Sdn Bhd"></div>
+      <div class="field">
+        <label for="r-ssm">Companies Commission (SSM) registration number</label>
+        <input id="r-ssm" type="text" inputmode="numeric" placeholder="e.g. 202301012345">
+        <div class="hint">12-digit number (or the old format, e.g. 1234567-X). Not checked with SSM in this demo.</div>
+      </div>
+      <div class="field" id="cat-field" style="display:none">
+        <label for="r-cat">What do you supply?</label>
+        <select id="r-cat"></select>
+      </div>
+      <div class="grid grid-2" style="gap:0 16px">
+        <div class="field"><label for="r-contact">Your name</label><input id="r-contact" type="text" autocomplete="name"></div>
+        <div class="field"><label for="r-email">Work email</label><input id="r-email" type="email" autocomplete="email" placeholder="you@business.demo"></div>
+      </div>
+      <div class="field">
+        <label for="r-pass">Password</label>
+        <input id="r-pass" type="password" autocomplete="new-password">
+        <div class="hint">At least 8 characters. Demo: don't use a real password. It isn't saved anywhere.</div>
+      </div>
+
+      <div class="divider"></div>
+      <div class="field"><label class="check"><input type="checkbox" id="r-privacy"> <span>I've read the <a href="privacy.html" target="_blank">Privacy notice</a> and consent to TimeCredit using my business and contact details to run my account.</span></label></div>
+      <div class="field"><label class="check"><input type="checkbox" id="r-terms"> <span id="terms-text"></span></label></div>
+      <div class="field" id="share-field"><label class="check"><input type="checkbox" id="r-share" checked> <span>On paid plans, let suppliers I sign agreements with see my cash-flow data. <span class="muted">(Optional. You can change this later.)</span></span></label></div>
+
+      <div class="disclosure-box" id="disc" style="margin-bottom:16px"></div>
+      <div id="r-err" class="alert danger hidden" style="margin-bottom:12px"></div>
+      <button class="btn block lg" type="submit">Create account</button>
+      <p class="small muted center" style="margin:12px 0 0">Demo: your account is saved only in this browser.</p>
+    </form>
+  </div>
+</section>
+
+<script src="assets/js/util.js"></script>
+<script src="assets/js/rules.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>
+  TC.ui.publicPage('');
+  const S = TC.store;
+  document.getElementById('disc').textContent = TC.ui.DISCLOSURE;
+  document.getElementById('r-cat').innerHTML = Object.entries(S.CATEGORY_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('');
+
+  const TERMS = {
+    sme: 'I accept the <a href="terms.html" target="_blank">Platform terms</a>, including sharing my business details and payment history with suppliers I request agreements with, and that credits can only be used for extra time with other participating suppliers.',
+    supplier: 'I accept the <a href="terms.html" target="_blank">Platform terms</a>, including recognising Time Credits earned with other participating suppliers and honouring the agreements I sign.',
+  };
+  const type = () => document.querySelector('input[name=type]:checked').value;
+  function syncType() {
+    const t = type();
+    document.getElementById('terms-text').innerHTML = TERMS[t];
+    document.getElementById('cat-field').style.display = t === 'supplier' ? '' : 'none';
+    document.getElementById('share-field').style.display = t === 'sme' ? '' : 'none';
+  }
+  document.querySelectorAll('input[name=type]').forEach((r) => r.addEventListener('change', syncType));
+  if (TC.util.qs('type') === 'supplier') document.querySelector('input[value=supplier]').checked = true;
+  syncType();
+
+  document.getElementById('rform').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = (id) => document.getElementById(id).value.trim();
+    const errs = [];
+    document.querySelectorAll('.field.error').forEach((f) => f.classList.remove('error'));
+    const bad = (id, msg) => { errs.push(msg); const f = document.getElementById(id).closest('.field'); if (f) f.classList.add('error'); };
+    if (v('r-name').length < 3) bad('r-name', 'Enter your business name.');
+    const ssm = v('r-ssm').replace(/\s/g, '');
+    if (!/^\d{12}$/.test(ssm) && !/^\d{6,9}-?[A-Za-z]$/.test(ssm)) bad('r-ssm', 'Enter a valid SSM registration number (12 digits, or e.g. 1234567-X).');
+    if (!v('r-contact')) bad('r-contact', 'Enter your name.');
+    if (!/^\S+@\S+\.\S+$/.test(v('r-email'))) bad('r-email', 'Enter a valid email.');
+    else if (S.findByEmail(v('r-email'))) bad('r-email', 'That email is already registered in this browser. Log in instead.');
+    if (v('r-pass').length < 8) bad('r-pass', 'Use a password of at least 8 characters.');
+    if (!document.getElementById('r-privacy').checked) bad('r-privacy', 'Tick the privacy consent.');
+    if (!document.getElementById('r-terms').checked) bad('r-terms', 'Accept the Platform terms.');
+    const err = document.getElementById('r-err');
+    if (errs.length) { err.innerHTML = errs.map(TC.util.esc).join('<br>'); err.classList.remove('hidden'); err.scrollIntoView({ block: 'center' }); return; }
+
+    const b = S.registerBusiness({
+      type: type(), name: v('r-name'), ssm: ssm.toUpperCase(), contact: v('r-contact'), email: v('r-email'),
+      category: v('r-cat'), shareCashflow: document.getElementById('r-share').checked,
+    });
+    S.login(b.id);
+    const plan = TC.util.qs('plan');
+    location.href = TC.ui.dashboardPath(b) + (plan && plan !== 'free' ? '?upgrade=' + plan : '?welcome=1');
+  });
+</script>
+</body>
+</html>

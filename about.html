@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>About – TimeCredit</title>
+<link rel="stylesheet" href="assets/css/styles.css">
+</head>
+<body data-root="">
+
+<section class="section">
+  <div class="container prose">
+    <div class="eyebrow">About</div>
+    <h1>Why TimeCredit exists</h1>
+    <p class="lead">Small food businesses in Malaysia often have cash on hand one week and a gap the next. Paying one supplier early doesn't help when another bill lands before your customers pay you.</p>
+    <p>TimeCredit links the two moments. When an SME has spare cash, it pays a supplier early and earns Time Credits funded by that supplier. When cash is tight, it spends those credits to get extra days on a <b>different</b> participating supplier's invoice. That supplier receives the credits, which it can keep or cash out.</p>
+
+    <h2>Who it's for</h2>
+    <p>We're starting with food manufacturing, wholesale and food supply businesses in Selangor: bakeries, caf&eacute;s, kuih makers and caterers, and the flour, sugar, dairy, egg and packaging suppliers they buy from.</p>
+
+    <h2>What Time Credits are, and aren't</h2>
+    <ul>
+      <li>They're <b>limited-purpose rewards</b> funded by participating suppliers. 1,000 credits are worth RM1.</li>
+      <li>SMEs can only use them for extra time with other participating suppliers. They can't be withdrawn as cash.</li>
+      <li>Suppliers can cash out credits they receive. Cashed-out credits are cancelled.</li>
+      <li>TimeCredit <b>doesn't lend money</b>. Extensions move an existing due date by agreement between the SME and the supplier.</li>
+    </ul>
+    <div class="disclosure-box" id="disc"></div>
+
+    <h2>How we make money</h2>
+    <p>Paid plans (Premium RM59 and Business Pro RM119 a month per business) and an 8% redemption fee, minimum RM5, taken from the credits a supplier receives when an extension is approved. We take no commission on early payments.</p>
+
+    <h2>About this prototype</h2>
+    <p>This is a student prototype. Every business, invoice and payment on this site is fictional demo data stored only in your browser. FPX payments, bank transfers and accounting sync are simulated.</p>
+    <p><a class="btn" href="login.html">Try the demo</a></p>
+  </div>
+</section>
+
+<script src="assets/js/util.js"></script>
+<script src="assets/js/rules.js"></script>
+<script src="assets/js/store.js"></script>
+<script src="assets/js/ui.js"></script>
+<script>TC.ui.publicPage('about'); document.getElementById('disc').textContent = TC.ui.DISCLOSURE;</script>
+</body>
+</html>
