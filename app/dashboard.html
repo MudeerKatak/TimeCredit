@@ -91,7 +91,7 @@ function renderCredits() {
   for (let k = 5; k >= 0; k--) {
     const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k);
     const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    months.push({ key, label: u.monthLabel(key + '-01'), value: 0 });
+    months.push({ key, label: u.monthLabel(key + '-01'), title: d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }), value: 0 });
   }
   S.txFor(me.id).filter((t) => t.type === 'early_payment' && t.tc > 0).forEach((t) => {
     const m = months.find((x) => x.key === t.date.slice(0, 7));
@@ -137,7 +137,7 @@ function renderCredits() {
       </div>
       <div class="card">
         <div class="row between"><h3 style="margin:0">Credits earned each month</h3><a class="small" href="transactions.html">History</a></div>
-        <div class="chart">${TC.charts.bars(months, { unit: ' TC', label: 'Credits earned each month', empty: 'No credits earned yet. Pay an invoice early to start.' })}</div>
+        <div class="chart">${TC.charts.bars(months, { unit: ' TC', valueLabel: 'Credits earned', label: 'Credits earned each month', empty: 'No credits earned yet. Pay an invoice early to start.' })}</div>
       </div>
     </div>
 

@@ -38,7 +38,7 @@ TC.cashCheck = (function () {
       evs.filter((e) => e.amount > 0).forEach((e) => { bal += e.amount; });
       let lastBill = null;
       evs.filter((e) => e.amount < 0).forEach((e) => { bal += e.amount; lastBill = e; });
-      series.push({ date, balance: Math.round(bal * 100) / 100 });
+      series.push({ date, balance: Math.round(bal * 100) / 100, events: evs.map((e) => ({ label: e.label, amount: e.amount })) });
       if (bal < lowest) {
         lowest = bal;
         lowestDate = date;
