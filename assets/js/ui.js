@@ -156,6 +156,12 @@ TC.ui = (function () {
     document.body.insertAdjacentHTML('afterbegin', demoBanner() + publicHeader(active));
     document.body.insertAdjacentHTML('beforeend', footer());
     wireGlobal();
+    // Pricing cards: a soft spotlight follows the mouse.
+    document.querySelectorAll('.price-card').forEach((c) => c.addEventListener('pointermove', (e) => {
+      const r = c.getBoundingClientRect();
+      c.style.setProperty('--mx', `${e.clientX - r.left}px`);
+      c.style.setProperty('--my', `${e.clientY - r.top}px`);
+    }));
   }
 
   /** App page: requires login (and optionally a role). Returns the current business. */

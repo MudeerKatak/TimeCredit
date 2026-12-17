@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "timecredit",
+      "runtimeExecutable": "powershell",
+      "runtimeArgs": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "C:\\Users\\keegan\\AppData\\Local\\Temp\\claude\\s\\536763685711\\scratchpad\\serve.ps1"],
+      "port": 8123
+    }
+  ]
+}

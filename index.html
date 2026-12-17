@@ -7,13 +7,17 @@
 <meta name="description" content="TimeCredit lets Malaysian SMEs earn Time Credits by paying suppliers early, then use them for extra time on another supplier's invoice.">
 <link rel="stylesheet" href="assets/css/styles.css">
 </head>
-<body data-root="">
+<body data-root="" class="landing">
+<script>
+  // Sections fade in as they scroll into view (skipped when the device asks for reduced motion).
+  if ('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('js-reveal');
+</script>
 
 <section class="hero">
   <div class="container hero-grid">
     <div>
       <div class="eyebrow">For Malaysian SMEs and their suppliers</div>
-      <h1>Pay early today.<br>Get extra time when you need it.</h1>
+      <h1>Pay early today.<br>Get <span class="accent">extra time</span> when you need it.</h1>
       <p class="lead">TimeCredit turns early payments into extra time. Pay one supplier early and earn Time Credits. When cash is tight later, use them to get extra days on another supplier's invoice.</p>
       <div class="row" style="margin-top:24px">
         <a class="btn lg" href="register.html">Get started free</a>
@@ -21,19 +25,21 @@
       </div>
       <p class="small muted" style="margin-top:14px">Starting with food manufacturing, wholesale and food supply businesses in Selangor.</p>
     </div>
-    <div class="card" aria-label="Example">
-      <div class="stat-label">Sarah's Bakehouse (demo)</div>
-      <div class="stat-value credits">99,200 TC</div>
-      <div class="stat-sub">RM99.20 value &middot; usable with participating suppliers</div>
-      <div class="divider"></div>
-      <div class="row between small"><span>Paid Manis Sugar Supply (demo) 10 days early</span><span class="chip green">+50,000 TC</span></div>
-      <div class="row between small" style="margin-top:10px"><span>Extra 10 days from Susu Segar Dairy (demo)</span><span class="chip blue">&minus;50,000 TC</span></div>
-      <div class="row between small" style="margin-top:10px"><span>Cash check before paying early</span><span class="chip orange">Warns if short</span></div>
+    <div class="hero-card">
+      <div class="card" aria-label="Example">
+        <div class="stat-label">Sarah's Bakehouse (demo)</div>
+        <div class="stat-value credits" id="demo-bal">75,200 TC</div>
+        <div class="stat-sub" id="demo-rm">RM75.20 value &middot; usable with participating suppliers</div>
+        <div class="divider"></div>
+        <div class="row between small"><span>Paid Manis Sugar Supply (demo) 10 days early</span><span class="chip green">+50,000 TC</span></div>
+        <div class="row between small" style="margin-top:10px"><span>Extra 12 days from Telur Ladang Eggs (demo)</span><span class="chip blue">&minus;36,000 TC</span></div>
+        <div class="row between small" style="margin-top:10px"><span>Cash check before paying early</span><span class="chip orange">Warns if short</span></div>
+      </div>
     </div>
   </div>
 </section>
 
-<section class="section" id="how">
+<section class="section reveal" data-glow="blue" id="how">
   <div class="container">
     <div class="eyebrow">How it works</div>
     <h2>Three steps, using money you were going to pay anyway</h2>
@@ -41,7 +47,7 @@
       <div class="card how-step">
         <span class="n" style="background:var(--blue)">1</span>
         <h3>Pay a supplier early</h3>
-        <p>Scan the supplier's invoice, pick a date before it's due and pay by FPX B2B. A cash check warns you first if paying early would leave too little for upcoming bills.</p>
+        <p>Scan the supplier's invoice and pay it today by FPX B2B, before it's due. A cash check warns you first if paying early would leave too little for upcoming bills.</p>
       </div>
       <div class="card how-step">
         <span class="n" style="background:var(--green)">2</span>
@@ -57,31 +63,50 @@
 
     <div class="card blue" style="margin-top:28px">
       <h3>Worked example</h3>
-      <div class="grid grid-2" style="margin-top:12px">
-        <div>
+      <div class="flow">
+        <div class="card flow-stop">
           <div class="eyebrow" style="color:var(--green)">Earn</div>
           <p>Sarah's Bakehouse (demo) pays a <b>RM5,000</b> invoice to Manis Sugar Supply (demo) <b>10 days early</b>.</p>
-          <ul>
-            <li>Credits earned: 5,000 &times; 10 = <b class="credits">50,000 TC</b> (RM50)</li>
-            <li>Manis Sugar Supply (demo) receives RM5,000 &minus; RM50 = <b>RM4,950</b></li>
+          <div class="split" aria-hidden="true"><span style="width:99%;background:#86EFAC"></span><span class="seg-min" style="width:1%;background:var(--green)"></span></div>
+          <ul class="split-legend">
+            <li><span class="dot" style="background:#86EFAC"></span><span>Manis Sugar Supply (demo) receives RM5,000 &minus; RM50 = <b>RM4,950</b></span></li>
+            <li><span class="dot" style="background:var(--green)"></span><span>The RM50 is the reward Manis Sugar Supply (demo) gives Sarah for paying early.</span></li>
           </ul>
         </div>
-        <div>
+        <div class="flow-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+        <div class="card flow-stop mid">
+          <div class="credit-badge" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="9" cy="6" rx="6" ry="3"/><path d="M3 6v4c0 1.7 2.7 3 6 3s6-1.3 6-3V6"/><path d="M3 10v4c0 1.7 2.7 3 6 3 1 0 2-.1 2.8-.4"/><ellipse cx="16" cy="15" rx="5" ry="2.5"/><path d="M11 15v3.5c0 1.4 2.2 2.5 5 2.5s5-1.1 5-2.5V15"/></svg>
+          </div>
+          <div>
+            <div class="stat-label">Credits earned:</div>
+            <div class="stat-value credits">50,000 TC</div>
+            <div class="stat-sub">5,000 &times; 10 = 50,000 TC (RM50)</div>
+          </div>
+          <div class="credit-meter" aria-hidden="true"><span></span></div>
+        </div>
+        <div class="flow-arrow" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></div>
+        <div class="card flow-stop">
           <div class="eyebrow" style="color:var(--orange)">Spend</div>
           <p>Later, she needs <b>10 more days</b> on a <b>RM5,000</b> invoice from Susu Segar Dairy (demo).</p>
-          <ul>
-            <li>Credits needed: 5,000 &times; 10 = <b>50,000 TC</b></li>
-            <li>TimeCredit fee: 8% of RM50 = RM4, so the <b>RM5 minimum</b> applies</li>
-            <li>Susu Segar Dairy (demo) receives <b>45,000 TC (RM45)</b> to keep or cash out</li>
+          <div>
+            <div class="stat-label">Credits needed:</div>
+            <div class="stat-value">50,000 TC</div>
+            <div class="stat-sub">5,000 &times; 10 = 50,000 TC</div>
+          </div>
+          <div class="split" aria-hidden="true"><span style="width:90%;background:var(--orange)"></span><span style="width:10%;background:#94A3B8"></span></div>
+          <ul class="split-legend">
+            <li><span class="dot" style="background:var(--orange)"></span><span>Susu Segar Dairy (demo) receives <b>45,000 TC (RM45)</b> to keep or cash out</span></li>
+            <li><span class="dot" style="background:#94A3B8"></span><span>TimeCredit fee: 8% of RM50 = RM4, so the <b>RM5 minimum</b> applies</span></li>
           </ul>
         </div>
       </div>
-      <p class="small muted" style="margin:8px 0 0">Credits can't be used with the supplier that funded them. SMEs can't cash credits out; only suppliers can.</p>
+      <p class="small muted" style="margin:16px 0 0">Credits can't be used with the supplier that funded them. SMEs can't cash credits out; only suppliers can.</p>
     </div>
   </div>
 </section>
 
-<section class="section alt">
+<section class="section alt reveal" data-glow="green">
   <div class="container">
     <div class="grid grid-2">
       <div class="card">
@@ -110,7 +135,7 @@
   </div>
 </section>
 
-<section class="section">
+<section class="section reveal" data-glow="blue">
   <div class="container">
     <div class="row between">
       <div>
@@ -121,14 +146,14 @@
     </div>
     <div class="grid grid-3" style="margin-top:24px">
       <div class="card price-card"><h3>Free</h3><div class="price">RM0</div><p class="muted">Earn and spend credits, track invoices, cash check.</p></div>
-      <div class="card price-card featured"><h3>Premium</h3><div class="price">RM59<small> /month per business</small></div><p class="muted">Adds cash-flow forecast, invoice reminders, reports and downloads.</p></div>
+      <div class="card price-card featured"><span class="popular-pill">Most popular</span><h3>Premium</h3><div class="price">RM59<small> /month per business</small></div><p class="muted">Adds cash-flow forecast, invoice reminders, reports and downloads.</p></div>
       <div class="card price-card"><h3>Business Pro</h3><div class="price">RM119<small> /month per business</small></div><p class="muted">Adds supplier comparison, late-payment test, team access, accounting sync and priority support.</p></div>
     </div>
     <p class="muted small" style="margin-top:16px">When an extension is approved, TimeCredit takes a redemption fee of 8% of the credits' RM value (minimum RM5) from the credits the supplier receives. The SME pays nothing extra. There's no commission on early payments.</p>
   </div>
 </section>
 
-<section class="section alt">
+<section class="section alt reveal" data-glow="green">
   <div class="container center">
     <h2>See it with demo data</h2>
     <p class="muted">Log in as Sarah's Bakehouse (demo), an SME, or Susu Segar Dairy (demo), a supplier. Nothing you do leaves your browser.</p>
@@ -141,6 +166,60 @@
 <script src="assets/js/rules.js"></script>
 <script src="assets/js/store.js"></script>
 <script src="assets/js/ui.js"></script>
-<script>TC.ui.publicPage('how');</script>
+<script>
+  TC.ui.publicPage('how');
+
+  // Demo card: show the same balance as Sarah's dashboard.
+  try {
+    const bal = TC.store.balance('sme_sarah');
+    if (bal) {
+      document.getElementById('demo-bal').textContent = TC.util.fmtTC(bal.available);
+      document.getElementById('demo-rm').textContent = `${TC.util.fmtRM(bal.available / 1000)} value · usable with participating suppliers`;
+    }
+  } catch (e) { /* keep the numbers written in the page */ }
+
+  // One glow layer behind the whole page. Each soft blob sits next to the part of the page it
+  // belongs to, and is kept small enough to fade out before the header or footer.
+  (function placeGlows() {
+    const layer = document.createElement('div');
+    layer.className = 'page-glows';
+    layer.setAttribute('aria-hidden', 'true');
+    document.body.prepend(layer);
+    const hero = document.querySelector('.hero');
+    const card = document.querySelector('.hero-card');
+    const footer = document.querySelector('.site-footer');
+    const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top + scrollY, left: r.left + scrollX, w: r.width, h: r.height }; };
+    function draw() {
+      const W = document.documentElement.clientWidth;
+      const topBound = box(hero).top;
+      const bottomBound = footer ? box(footer).top : document.body.scrollHeight;
+      const spots = [];
+      const c = box(card), h = box(hero);
+      spots.push({ color: 'blue', x: c.left + c.w / 2, y: c.top + c.h / 2, d: Math.max(c.w, c.h) + 260 });
+      spots.push({ color: 'green', x: W * 0.82, y: h.top + h.h - 20, d: Math.min(480, W * 1.1) });
+      document.querySelectorAll('[data-glow]').forEach((s) => {
+        const b = box(s);
+        const blue = s.dataset.glow === 'blue';
+        spots.push({ color: s.dataset.glow, x: W * (blue ? 0.86 : 0.14), y: b.top + b.h * (blue ? 0.3 : 0.55), d: Math.min(560, W * 1.2) });
+      });
+      layer.innerHTML = spots.map((g) => {
+        // Full width; height trimmed so the glow has faded out before the header and footer.
+        const ry = Math.max(0, Math.min(g.d / 2, g.y - topBound, bottomBound - g.y));
+        return `<span class="glow ${g.color}" style="left:${g.x}px;top:${g.y}px;width:${g.d}px;height:${2 * ry}px"></span>`;
+      }).join('');
+    }
+    draw();
+    addEventListener('load', draw);
+    let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(draw, 120); });
+  })();
+
+  // Fade sections in as they scroll into view.
+  if (document.documentElement.classList.contains('js-reveal')) {
+    const io = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); }
+    }), { rootMargin: '0px 0px -8% 0px' });
+    document.querySelectorAll('.reveal').forEach((s) => io.observe(s));
+  }
+</script>
 </body>
 </html>

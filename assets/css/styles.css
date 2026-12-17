@@ -294,7 +294,65 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .preview-img { max-width: 100%; max-height: 520px; border: 1px solid var(--line); border-radius: 8px; display: block; margin: 0 auto; background: #fff; }
 
 /* ---------- Public site ---------- */
-.hero { padding: 72px 0 56px; background: linear-gradient(180deg, var(--blue-soft), #fff); }
+.hero { padding: 72px 0 56px; position: relative; }
+/* Faint grid, strongest top-right; the mask fades it to nothing well before the hero's bottom and left edges. */
+.hero::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: linear-gradient(rgba(29, 78, 216, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(29, 78, 216, .07) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 80% at 85% 0%, #000 25%, transparent 70%);
+  mask-image: radial-gradient(ellipse 70% 80% at 85% 0%, #000 25%, transparent 70%);
+}
+.hero > .container { position: relative; }
+.hero h1 .accent { color: var(--blue); }
+
+/* Home page: one shared white base and one glow layer behind the whole page.
+   Glows are placed by index.html next to the sections they belong to; each fades to fully
+   transparent inside its own box, so there are no edges or lines between sections. */
+body.landing { position: relative; background: #fff; }
+.landing .section, .landing .section.alt { background: transparent; }
+.page-glows { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.page-glows .glow { position: absolute; transform: translate(-50%, -50%); }
+.page-glows .glow.blue { background: radial-gradient(closest-side, rgba(29, 78, 216, .13), rgba(29, 78, 216, .05) 55%, rgba(29, 78, 216, 0) 100%); }
+.page-glows .glow.green { background: radial-gradient(closest-side, rgba(22, 163, 74, .12), rgba(22, 163, 74, .045) 55%, rgba(22, 163, 74, 0) 100%); }
+
+/* Sections fade and slide up 12px as they appear (only when JS runs and motion is allowed). */
+@media (prefers-reduced-motion: no-preference) {
+  .js-reveal .reveal { opacity: 0; transform: translateY(12px); transition: opacity .5s ease, transform .5s ease; }
+  .js-reveal .reveal.in { opacity: 1; transform: none; }
+}
+
+/* Worked example as a flow: Earn → Credits earned → Spend. Each stop is a plain .card, like the hero card. */
+.flow { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr); gap: 14px; align-items: stretch; margin-top: 16px; }
+.flow-stop { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+/* Middle card: the credits Sarah earned. Same white card, with a soft green centre, a coin badge and a full green meter. */
+.flow-stop.mid {
+  justify-content: center; align-items: center; text-align: center; gap: 16px;
+  background: radial-gradient(120% 70% at 50% 38%, var(--green-soft) 0%, rgba(240, 253, 244, .5) 45%, #fff 75%);
+}
+.flow-stop.mid .stat-value { font-size: 2.3rem; }
+.credit-badge {
+  width: 64px; height: 64px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: var(--green); background: #DCFCE7; box-shadow: 0 0 0 8px rgba(22, 163, 74, .08), 0 0 0 16px rgba(22, 163, 74, .04);
+}
+.credit-badge svg { width: 30px; height: 30px; }
+.credit-meter { width: 70%; height: 8px; border-radius: 999px; background: #DCFCE7; overflow: hidden; }
+.credit-meter span { display: block; height: 100%; width: 100%; border-radius: inherit; background: linear-gradient(90deg, #86EFAC, var(--green)); }
+.flow-stop .eyebrow { margin: 0; }
+.flow-stop p { margin: 0; }
+.flow-arrow { display: flex; align-items: center; justify-content: center; color: #94A3B8; }
+.flow-arrow svg { width: 28px; height: 28px; }
+.split { display: flex; height: 12px; border-radius: 999px; overflow: hidden; background: var(--line); }
+.split span { display: block; height: 100%; }
+.split span + span { border-left: 2px solid #fff; }
+.split .seg-min { min-width: 8px; }
+.split-legend { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: .88rem; }
+.split-legend li { display: flex; gap: 8px; align-items: baseline; }
+.split-legend .dot { flex: none; width: 10px; height: 10px; border-radius: 3px; transform: translateY(1px); }
+@media (max-width: 860px) {
+  .flow { grid-template-columns: minmax(0, 1fr); }
+  .flow-arrow svg { transform: rotate(90deg); }
+}
 .hero .lead { font-size: 1.15rem; color: var(--text-2); max-width: 620px; }
 .hero-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 40px; align-items: center; }
 @media (max-width: 860px) { .hero-grid { grid-template-columns: 1fr; } }
@@ -305,7 +363,28 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .price-card .price { font-size: 2.2rem; font-weight: 800; color: var(--text); }
 .price-card .price small { font-size: .9rem; color: var(--muted); font-weight: 500; }
 .price-card ul { padding-left: 18px; margin: 12px 0 20px; flex: 1; }
-.price-card.featured { border: 2px solid var(--blue); }
+/* Pricing cards: no fixed highlight; a spotlight, lift and blue glow on hover. */
+.price-card { position: relative; transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease; }
+.price-card::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 0%), rgba(29, 78, 216, .10), transparent 60%);
+  opacity: 0; transition: opacity .2s ease;
+}
+.price-card > * { position: relative; }
+.price-card:hover { transform: translateY(-4px); border-color: rgba(29, 78, 216, .35); box-shadow: 0 0 0 3px rgba(29, 78, 216, .07), 0 12px 32px rgba(29, 78, 216, .12); }
+.price-card:hover::before { opacity: 1; }
+/* "Most popular": a tab fixed to the top edge of the card, so it doesn't push the plan name down
+   and all three cards keep their names, prices and text on the same lines. */
+.price-card > .popular-pill {
+  position: absolute; top: 0; left: 50%; transform: translate(-50%, -50%); z-index: 1;
+  padding: 4px 14px; border-radius: 999px; white-space: nowrap;
+  font-size: .72rem; font-weight: 700; letter-spacing: .03em; text-transform: uppercase;
+  color: #fff; background: var(--blue); box-shadow: 0 4px 12px rgba(29, 78, 216, .25), 0 0 0 3px #fff;
+}
+@media (prefers-reduced-motion: reduce) {
+  .price-card, .price-card::before { transition: none; }
+  .price-card:hover { transform: none; }
+}
 .tick { color: var(--green); font-weight: 700; }
 .cross { color: #CBD5E1; }
 .faq details { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; background: #fff; }
