@@ -9,6 +9,7 @@
 <body data-root="../">
 <main class="container app-main" id="main" style="max-width:900px"></main>
 
+<script src="../assets/js/i18n.js"></script>
 <script src="../assets/js/util.js"></script>
 <script src="../assets/js/rules.js"></script>
 <script src="../assets/js/cashcheck.js"></script>
@@ -30,17 +31,19 @@ if (!i || i.smeId !== me.id) {
   const a = S.activeAgreement(me.id, s.id);
   const head = `<div class="page-head"><div class="breadcrumb"><a href="invoice.html?id=${i.id}">← Invoice ${u.esc(i.number)}</a></div>
     <h1>Pay ${u.esc(s.name)} early</h1>
-    <div class="steps"><span class="s on"><span class="n">1</span>Choose date &amp; amount</span><span class="sep">—</span><span class="s"><span class="n">2</span>FPX B2B</span><span class="sep">—</span><span class="s"><span class="n">3</span>Credits added</span></div></div>`;
+    <div class="steps"><span class="s on"><span class="n">1</span>Choose amount</span><span class="sep">—</span><span class="s"><span class="n">2</span>FPX B2B</span><span class="sep">—</span><span class="s"><span class="n">3</span>Credits added</span></div></div>`;
   if (block) {
     main.innerHTML = head + `<div class="alert warn">${u.esc(block)}</div>`;
   } else {
-    const maxDate = u.addDays(i.dueDate, -1);
+    // FPX B2B payments happen immediately, so the payment date is always today.
+    const daysEarly = u.daysBetween(T, i.dueDate);
     main.innerHTML = head + `
       <div class="grid grid-2" style="align-items:start">
         <div class="card">
-          <dl class="kv" style="margin-bottom:16px"><dt>Invoice</dt><dd>${u.esc(i.number)}</dd><dt>Unpaid</dt><dd>${u.fmtRM(S.remaining(i))}</dd><dt>Due date</dt><dd>${u.fmtDate(i.dueDate)}</dd></dl>
-          <div class="field"><label for="pay-date">Payment date</label><input id="pay-date" type="date" min="${T}" max="${maxDate}" value="${T}">
-            <div class="hint">Selected: <b id="pay-date-label">${u.fmtDate(T)}</b> · must be before ${u.fmtDate(i.dueDate)}</div></div>
+          <dl class="kv" style="margin-bottom:16px"><dt>Invoice</dt><dd>${u.esc(i.number)}</dd><dt>Unpaid</dt><dd>${u.fmtRM(S.remaining(i))}</dd>
+            <dt>Invoice due date</dt><dd>${u.fmtDate(i.dueDate)}<div class="note">Covered by your 12-month agreement with ${u.esc(s.name)} (${u.fmtDate(a.start)} – ${u.fmtDate(a.end)}).</div></dd></dl>
+          <div class="field"><label for="pay-date">Payment date</label><input id="pay-date" type="text" value="${u.fmtDate(T)}" readonly aria-readonly="true">
+            <div class="hint">Paying today, ${u.fmtDate(T)}, which is ${daysEarly} day${daysEarly === 1 ? '' : 's'} before the invoice due date (${u.fmtDate(i.dueDate)}). FPX B2B payments go through straight away, so the date can't be changed.</div></div>
           <div class="field"><label for="amount">Amount to pay (RM)</label><input id="amount" type="number" min="1" step="0.01" max="${S.remaining(i)}" value="${S.remaining(i)}" ${a.partial ? '' : 'readonly'}>
             <div class="hint">${a.partial ? 'This agreement accepts partial early payments. The rest stays in Payables with its original due date.' : 'This supplier’s agreement doesn’t accept partial early payments, so you pay the full unpaid amount.'}</div></div>
           <div id="err" class="alert danger hidden"></div>
@@ -63,12 +66,10 @@ if (!i || i.smeId !== me.id) {
 
     const $ = (id) => document.getElementById(id);
     function calc() {
-      const date = $('pay-date').value;
+      const date = T;
       const amt = Number($('amount').value);
       const errs = [];
-      if (!date || date < T || date > maxDate) errs.push(`Pick a payment date from ${u.fmtDate(T)} to ${u.fmtDate(maxDate)}.`);
       if (!(amt > 0) || amt > S.remaining(i) + 1e-9) errs.push(`Enter an amount from RM0.01 up to ${u.fmtRM(S.remaining(i))}.`);
-      $('pay-date-label').textContent = date ? u.fmtDate(date) : '–';
       $('err').classList.toggle('hidden', !errs.length);
       $('err').innerHTML = errs.map(u.esc).join('<br>');
       $('go').disabled = !!errs.length;
@@ -77,7 +78,7 @@ if (!i || i.smeId !== me.id) {
       const r = R.earlyPayment(amt, days);
       $('o-days').textContent = days;
       $('o-credits').textContent = u.fmtTC(r.credits);
-      $('o-rm').textContent = `${u.fmtRM(r.rewardRM)} value`;
+      $('o-rm').textContent = `These credits can be used with your other suppliers, not ${s.name}.`;
       $('o-pay').textContent = u.fmtRM(amt);
       $('o-sup').textContent = u.fmtRM(r.supplierReceivesRM);
 
@@ -90,7 +91,6 @@ if (!i || i.smeId !== me.id) {
       $('cash').innerHTML = `<div class="alert ${cls}"><b>${title}</b><br>${u.esc(cc.message)}${cc.level !== 'ok' ? '<br><span class="small">This is a warning only. You can still continue.</span>' : ''}${chart}</div>`;
       return { date, amt, days };
     }
-    $('pay-date').addEventListener('input', calc);
     $('amount').addEventListener('input', calc);
     calc();
     $('go').addEventListener('click', () => {

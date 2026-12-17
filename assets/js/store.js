@@ -4,7 +4,7 @@
 window.TC = window.TC || {};
 
 TC.store = (function () {
-  const KEY = 'timecredit_demo_v2';
+  const KEY = 'timecredit_demo_v3';
   const SESSION_KEY = 'timecredit_session_v1';
   const u = TC.util;
   const R = TC.rules;
@@ -45,6 +45,9 @@ TC.store = (function () {
   };
 
   let cache = null;
+
+  /** A 12-month agreement ends the day before the same date next year: 07/01/2026 – 06/01/2027. */
+  const agreementEnd = (start) => u.addDays(u.addMonths(start, 12), -1);
 
   /* ------------------------------------------------------------------ seed */
   function seed() {
@@ -102,7 +105,7 @@ TC.store = (function () {
       const start = d(startOffset);
       return Object.assign({
         id, smeId, supplierId, status: 'active', version: 1, createdAt: ts(startOffset - 1),
-        start, end: u.addMonths(start, 12), maxDays, maxAmount, partial,
+        start, end: agreementEnd(start), maxDays, maxAmount, partial,
         smeSignedAt: ts(startOffset - 1, 9), supplierSignedAt: ts(startOffset, 15), shareCashflow: true,
         proposal: null, renewalRequested: false,
       }, extra);
@@ -167,13 +170,13 @@ TC.store = (function () {
       {
         id: 'rq_sarah_4390', invoiceId: 'inv_ss4390', smeId: 'sme_sarah', supplierId: 'sup_susu', days: 20,
         amountRM: 1200, needed: 24000, feeRM: 5, supplierCredits: 19000, status: 'pending',
-        reasons: [{ code: 'over_days', text: '20 days is more than the agreed maximum of 14 days.' }],
+        reasons: [{ code: 'over_days', text: '20 days is more than the agreement’s 14 extra days per invoice.' }],
         held: [{ lotId: 'lot_ms077', amount: 24000 }], createdAt: ts(-1, 16), decidedAt: null,
       },
       {
         id: 'rq_roti_4455', invoiceId: 'inv_roti4455', smeId: 'sme_roti', supplierId: 'sup_susu', days: 5,
         amountRM: 9000, needed: 45000, feeRM: 5, supplierCredits: 40000, status: 'pending',
-        reasons: [{ code: 'over_amount', text: 'This invoice is above the agreed maximum invoice amount for extensions.' }],
+        reasons: [{ code: 'over_amount', text: 'This invoice is larger than the largest invoice you can extend under the agreement.' }],
         held: [{ lotId: 'lot_roti1', amount: 45000 }], createdAt: ts(0, 9), decidedAt: null,
       },
     ];
@@ -183,7 +186,7 @@ TC.store = (function () {
     const transactions = [
       tx('sme_sarah', -150, 'early_payment', 'Paid Manis Sugar Supply early (MS-041)', -2400, 24000, { detail: 'RM2,400.00 paid 10 days early' }),
       tx('sme_sarah', -100, 'early_payment', 'Paid Kotak Kemas Packaging early (KK-212)', -1500, 12000, { detail: 'RM1,500.00 paid 8 days early' }),
-      tx('sme_sarah', -80, 'extension', 'Extra time from Telur Ladang Eggs (TL-701)', 0, -36000, { detail: '+12 days on RM3,000.00 · fee RM5.00 paid from supplier’s credits' }),
+      tx('sme_sarah', -80, 'extension', 'Extra time from Telur Ladang Eggs (TL-701)', 0, -36000, { detail: '+12 days on RM3,000.00 · 5,000 TC fee taken from the supplier’s credits' }),
       tx('sme_sarah', -40, 'early_payment', 'Paid Manis Sugar Supply early (MS-077)', -5000, 50000, { detail: 'RM5,000.00 paid 10 days early · supplier received RM4,950.00' }),
       tx('sme_sarah', -20, 'early_payment', 'Paid Kotak Kemas Packaging early (KK-305)', -2400, 19200, { detail: 'RM2,400.00 paid 8 days early · supplier received RM2,380.80' }),
       tx('sme_sarah', -4, 'early_payment', 'Part-paid Gandum Emas Flour Trading early (GE-2026-118)', -3000, 30000, { detail: '30% (RM3,000.00) paid 10 days early · supplier received RM2,970.00' }),
@@ -214,7 +217,7 @@ TC.store = (function () {
     receivables.forEach((r) => { r.customer = tag(r.customer); });
 
     return {
-      version: 2, seededOn: T, businesses, agreements, invoices, lots, requests, transactions,
+      version: 3, seededOn: T, businesses, agreements, invoices, lots, requests, transactions,
       bills, receivables, complaints: [], users: [],
     };
   }
@@ -223,7 +226,7 @@ TC.store = (function () {
   function db() {
     if (cache) return cache;
     try { cache = JSON.parse(localStorage.getItem(KEY)); } catch (e) { cache = null; }
-    if (!cache || cache.version !== 2) { cache = seed(); save(); }
+    if (!cache || cache.version !== 3) { cache = seed(); save(); }
     return cache;
   }
   function save() { localStorage.setItem(KEY, JSON.stringify(cache)); }
@@ -275,7 +278,11 @@ TC.store = (function () {
     if (!i.confirmed) return { key: 'scanned', label: 'Scanned', cls: 'grey' };
     if (remaining(i) <= 0) return { key: 'paid', label: 'Paid early', cls: 'green' };
     if (i.dueDate <= T) return { key: 'due', label: 'Due', cls: 'orange' };
-    if (i.extensions.length) return { key: 'extended', label: 'Extended', cls: 'blue' };
+    if (i.extensions.length) {
+      return i.extensions[i.extensions.length - 1].noCredits
+        ? { key: 'extended', label: 'Extended (no credits)', cls: 'blue' }
+        : { key: 'extended', label: 'Extended', cls: 'blue' };
+    }
     if (i.paid > 0) return { key: 'partial', label: `Paid early ${Math.round((i.paid / i.amount) * 100)}%`, cls: 'green' };
     return { key: 'confirmed', label: 'Confirmed', cls: 'blue' };
   }
@@ -429,12 +436,53 @@ TC.store = (function () {
     return { outcome: p.outcome, request: rq, preview: p };
   }
 
+  /**
+   * Ask a supplier for extra days without using any credits. It must stay within the agreement's day
+   * limit, always goes to the supplier for a manual decision, and no credits are held or deducted.
+   */
+  function requestNoCreditExtension(invId, days) {
+    const i = invoice(invId);
+    const block = extensionBlock(i);
+    if (block) throw new Error(block);
+    const a = activeAgreement(i.smeId, i.supplierId);
+    if (!a) throw new Error('You need an active 12-month agreement with this supplier first.');
+    days = Math.floor(Number(days));
+    if (!(days >= 1 && days <= a.maxDays)) throw new Error(`Choose between 1 and ${a.maxDays} extra days (your agreement's limit).`);
+    const sup = biz(i.supplierId);
+    const amt = remaining(i);
+    const reasons = [{ code: 'no_credits', text: 'No credits used: the supplier approves or declines this request.' }];
+    if (outstandingExtensions(sup.id) + amt > sup.capRM) reasons.push({ code: 'over_cap', text: 'Approving this would take the supplier over their total extension cap.' });
+    const rq = {
+      id: u.uid('rq'), type: 'no_credit', invoiceId: i.id, smeId: i.smeId, supplierId: i.supplierId, days, amountRM: amt,
+      needed: 0, feeRM: 0, supplierCredits: 0, status: 'pending', reasons, held: [],
+      createdAt: new Date().toISOString(), decidedAt: null,
+    };
+    db().requests.push(rq);
+    addTx(i.smeId, 'extension_requested', `Asked ${sup.name} for ${days} extra days without credits (${i.number})`, 0, 0,
+      'No credits used · waiting for supplier approval', { invoiceId: i.id });
+    save();
+    return rq;
+  }
+
   function approve(rqId, instant = false) {
     const rq = request(rqId);
     if (!rq || rq.status !== 'pending') throw new Error('This request is no longer pending.');
     const i = invoice(rq.invoiceId);
     const sme = biz(rq.smeId);
     const sup = biz(rq.supplierId);
+    if (rq.type === 'no_credit') {
+      const from = i.dueDate;
+      i.dueDate = u.addDays(i.dueDate, rq.days);
+      i.extensions.push({ days: rq.days, credits: 0, noCredits: true, from, to: i.dueDate, at: new Date().toISOString() });
+      rq.status = 'approved';
+      rq.decidedAt = new Date().toISOString();
+      addTx(sme.id, 'extension', `Extra time from ${sup.name} without credits (${i.number})`, 0, 0,
+        `+${rq.days} days, new due date ${u.fmtDate(i.dueDate)} · approved by supplier · no credits used`, { invoiceId: i.id });
+      addTx(sup.id, 'extension_no_credits', `Extra time given to ${sme.name} without credits (${i.number})`, 0, 0,
+        `+${rq.days} days on ${u.fmtRM(rq.amountRM)} · no credits involved`, { invoiceId: i.id });
+      save();
+      return rq;
+    }
     rq.held.forEach((h) => {
       const l = db().lots.find((x) => x.id === h.lotId);
       l.held -= h.amount;
@@ -462,7 +510,8 @@ TC.store = (function () {
     rq.status = 'declined';
     rq.decidedAt = new Date().toISOString();
     const i = invoice(rq.invoiceId);
-    addTx(rq.smeId, 'extension_declined', `${biz(rq.supplierId).name} declined extra time (${i.number})`, 0, 0, `${u.fmtTC(rq.needed)} released back to your balance`, { invoiceId: i.id });
+    addTx(rq.smeId, 'extension_declined', `${biz(rq.supplierId).name} declined extra time (${i.number})`, 0, 0,
+      rq.type === 'no_credit' ? 'No credits were involved' : `${u.fmtTC(rq.needed)} released back to your balance`, { invoiceId: i.id });
     save();
   }
 
@@ -545,7 +594,7 @@ TC.store = (function () {
   function activate(a) {
     a.status = 'active';
     a.start = u.todayISO();
-    a.end = u.addMonths(a.start, 12);
+    a.end = agreementEnd(a.start);
     addTx(a.smeId, 'agreement', `12-month agreement active with ${biz(a.supplierId).name}`, 0, 0, `${u.fmtDate(a.start)} – ${u.fmtDate(a.end)}`);
     addTx(a.supplierId, 'agreement', `12-month agreement active with ${biz(a.smeId).name}`, 0, 0, `${u.fmtDate(a.start)} – ${u.fmtDate(a.end)}`);
   }
@@ -589,7 +638,7 @@ TC.store = (function () {
   }
   function renew(agId) {
     const a = agreement(agId);
-    a.end = u.addMonths(a.end, 12);
+    a.end = agreementEnd(u.addDays(a.end, 1)); // the next 12 months start the day after the current end
     a.renewalRequested = false;
     addTx(a.smeId, 'agreement', `Agreement with ${biz(a.supplierId).name} renewed`, 0, 0, `Now ends ${u.fmtDate(a.end)}`);
     addTx(a.supplierId, 'agreement', `Agreement with ${biz(a.smeId).name} renewed`, 0, 0, `Now ends ${u.fmtDate(a.end)}`);
@@ -622,7 +671,8 @@ TC.store = (function () {
     biz, suppliers, invoice, request, agreement, isActive, agreementBetween, activeAgreement, agreementsFor,
     invoicesForSme, invoicesForSupplier, remaining, pendingRequestFor, invStatus,
     lotsFor, balance, usableAt, fundedBy, outstandingExtensions, cashEvents, hasFeature, txFor, addTx, recommendedFor,
-    payEarlyBlock, payEarly, previewExtension, extensionBlock, requestExtension, approve, decline,
+    payEarlyBlock, payEarly, previewExtension, extensionBlock, requestExtension, requestNoCreditExtension, approve, decline,
+    agreementEnd,
     confirmInvoice, rejectInvoice, addInvoice, isDuplicate, setPlan, keepLot, cashOut,
     draftAgreement, signAgreement, proposeUpdate, acceptUpdate, renew, registerBusiness, findByEmail,
   };

@@ -35,6 +35,7 @@
   <section data-panel="forecast" class="hidden"></section>
 </main>
 
+<script src="../assets/js/i18n.js"></script>
 <script src="../assets/js/util.js"></script>
 <script src="../assets/js/rules.js"></script>
 <script src="../assets/js/cashcheck.js"></script>
@@ -65,7 +66,7 @@ myAgreements.filter((a) => S.isActive(a) && u.daysBetween(T, a.end) <= 30).forEa
 const pending = S.db().requests.filter((r) => r.smeId === me.id && r.status === 'pending');
 pending.forEach((r) => {
   const i = S.invoice(r.invoiceId), s = S.biz(r.supplierId);
-  notices.push(`<div class="alert info">Waiting for <b>${u.esc(s.name)}</b> to approve ${r.days} extra days on ${u.esc(i.number)}. ${u.fmtTC(r.needed)} are on hold. <a href="invoice.html?id=${i.id}">View</a></div>`);
+  notices.push(`<div class="alert info">Waiting for <b>${u.esc(s.name)}</b> to approve ${r.days} extra days on ${u.esc(i.number)}. ${r.type === 'no_credit' ? 'No credits used.' : u.fmtTC(r.needed) + ' are on hold.'} <a href="invoice.html?id=${i.id}">View</a></div>`);
 });
 S.db().agreements.filter((a) => a.smeId === me.id && (a.status === 'pending_sme' || a.proposal && a.proposal.by === 'supplier')).forEach((a) => {
   notices.push(`<div class="alert orange">${u.esc(S.biz(a.supplierId).name)} is waiting for you to sign an agreement. <a href="agreement.html?id=${a.id}">Review and sign</a></div>`);
@@ -129,11 +130,11 @@ function renderCredits() {
       <div class="card">
         <div class="stat-label">Time Credits balance</div>
         <div class="stat-value credits">${u.fmtTC(bal.available)}</div>
-        <div class="stat-sub">${u.fmtRM(TC.rules.creditsToRM(bal.available))} value</div>
+        <div class="stat-sub">Available to use for extra days with your suppliers</div>
         ${bal.held ? `<div class="small" style="margin-top:6px"><span class="chip orange">${u.fmtTC(bal.held)} on hold</span> for requests waiting for approval</div>` : ''}
         <p class="small muted" style="margin:12px 0 0">Credits are used for payment extensions and can't be withdrawn as cash.</p>
         <div class="divider"></div>
-        <div class="small muted">1,000 TC = RM1 · Earn: RM paid × days early · Spend: RM × extra days</div>
+        <div class="small muted">Earn: 1 TC for every RM1 you pay, for each day early · Spend: 1 TC for every RM1 of the invoice, for each extra day</div>
       </div>
       <div class="card">
         <div class="row between"><h3 style="margin:0">Credits earned each month</h3><a class="small" href="transactions.html">History</a></div>

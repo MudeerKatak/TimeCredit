@@ -70,7 +70,7 @@ TC.rules = (function () {
       blocked.push({ code: 'no_agreement', text: 'There is no active 12-month agreement with this supplier.' });
     }
     if (!i.aboveMinimum) {
-      blocked.push({ code: 'min_fee', text: 'These credits are worth RM5 or less, which would not cover the RM5 minimum fee. Choose more days.' });
+      blocked.push({ code: 'min_fee', text: 'This uses 5,000 TC or fewer, which doesn’t cover the 5,000 TC minimum fee. Choose more days.' });
     }
     if (i.needed > i.usableCredits) {
       if (i.onlyOwnCredits) {
@@ -84,10 +84,10 @@ TC.rules = (function () {
     const reasons = [];
     const a = i.agreement || {};
     if (i.days > a.maxDays) {
-      reasons.push({ code: 'over_days', text: `${i.days} days is more than the agreed maximum of ${a.maxDays} days.` });
+      reasons.push({ code: 'over_days', text: `${i.days} days is more than the agreement’s ${a.maxDays} extra days per invoice.` });
     }
     if (i.amountRM > a.maxAmount) {
-      reasons.push({ code: 'over_amount', text: `This invoice is above the agreed maximum invoice amount for extensions.` });
+      reasons.push({ code: 'over_amount', text: 'This invoice is larger than the largest invoice you can extend under the agreement.' });
     }
     if (reasons.length) return { outcome: 'manual', reasons };
 

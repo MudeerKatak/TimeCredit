@@ -18,7 +18,7 @@ TC.charts = (function () {
     // Figures shown in the hover box for each bar.
     const tips = data.map((d, i) => {
       const rows = [[opts.valueLabel || 'Value', `${u.fmtNum(d.value)}${opts.unit || ''}`]];
-      if ((opts.unit || '').trim() === 'TC') rows.push(['Worth', u.fmtRM(d.value / 1000)]);
+      if (opts.showRM && (opts.unit || '').trim() === 'TC') rows.push(['Worth', u.fmtRM(d.value / 1000)]);
       return { x: +(padL + i * bw + bw / 2).toFixed(1), y: +y(d.value).toFixed(1), title: d.title || d.label, rows };
     });
     let s = svgOpen(W, H, opts.label || 'Bar chart', { kind: 'bar', w: W, h: H, bw: +bw.toFixed(1), top: padT, bottom: H - padB, pts: tips });

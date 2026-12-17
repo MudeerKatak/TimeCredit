@@ -9,6 +9,7 @@
 <body data-root="../">
 <main class="container app-main" id="main"></main>
 
+<script src="../assets/js/i18n.js"></script>
 <script src="../assets/js/util.js"></script>
 <script src="../assets/js/rules.js"></script>
 <script src="../assets/js/store.js"></script>
@@ -18,10 +19,14 @@ const me = TC.ui.appPage({ role: 'sme', active: 'dashboard' });
 const S = TC.store, u = TC.util, ui = TC.ui;
 const main = document.getElementById('main');
 const s = S.biz(u.qs('id'));
+// Invoice amounts without ".00" when they're whole ringgit, e.g. RM7,000.
+const rm = (n) => u.fmtRM(n, { dec: Number.isInteger(n) ? 0 : 2 });
 
-if (!s || s.type !== 'supplier') {
-  main.innerHTML = '<div class="empty" style="padding:60px">Supplier not found. <a href="dashboard.html">Back to dashboard</a></div>';
-} else {
+function render() {
+  if (!s || s.type !== 'supplier') {
+    main.innerHTML = '<div class="empty" style="padding:60px">Supplier not found. <a href="dashboard.html">Back to dashboard</a></div>';
+    return;
+  }
   const a = S.agreementBetween(me.id, s.id);
   const active = S.isActive(a);
   const invs = S.invoicesForSme(me.id).filter((i) => i.supplierId === s.id).sort((x, y) => (x.dueDate < y.dueDate ? -1 : 1));
@@ -34,7 +39,17 @@ if (!s || s.type !== 'supplier') {
 
   const notes = [];
   if (!active) notes.push(`<div class="alert danger">Using credits here is blocked: there's no active 12-month agreement with ${u.esc(s.name)}. ${a ? `<a href="agreement.html?id=${a.id}">View agreement</a>` : `<a href="supplier-profile.html?id=${s.id}">Request an agreement</a>`}</div>`);
-  if (funded > 0) notes.push(`<div class="alert warn"><b>Credits earned from this supplier can only be used with other suppliers.</b> ${u.fmtTC(funded)} of your balance came from ${u.esc(s.name)}, so ${usable > 0 ? `only ${u.fmtTC(usable)} can be used here` : 'none of your credits can be used here'}.</div>`);
+  notes.push(ui.fundedNote(s, funded));
+
+  // What the usable credits can buy: days = usable ÷ unpaid amount, rounded down, capped at the agreement's day limit.
+  const canBuy = open.filter((i) => !S.extensionBlock(i)).map((i) => {
+    const left = S.remaining(i);
+    let days = Math.floor(usable / left);
+    if (active) days = Math.min(days, a.maxDays);
+    return days >= 1
+      ? `<li>${u.fmtTC(usable)} → up to ${days} extra day${days === 1 ? '' : 's'} on ${rm(left)} (invoice ${u.esc(i.number)}).</li>`
+      : `<li>${u.fmtTC(usable)} → not enough for 1 extra day on ${rm(left)} (invoice ${u.esc(i.number)}).</li>`;
+  });
 
   let timeline = '';
   if (lastExt) {
@@ -42,7 +57,7 @@ if (!s || s.type !== 'supplier') {
     timeline = `<div class="card" style="margin-top:20px"><h3>Latest extension · ${u.esc(lastExt.number)} · ${u.fmtRM(lastExt.amount)}</h3>
       <div class="timeline">
         <div class="t-pt"><div class="dot"></div>Original due date<br><b>${u.fmtDate(x.from)}</b></div><div class="t-line"></div>
-        <div class="t-pt orange"><div class="dot"></div>Credits spent<br><b>${u.fmtTC(x.credits)}</b></div><div class="t-line"></div>
+        <div class="t-pt orange"><div class="dot"></div>${x.noCredits ? 'Asked directly' : 'Credits spent'}<br><b>${x.noCredits ? 'No credits used' : u.fmtTC(x.credits)}</b></div><div class="t-line"></div>
         <div class="t-pt blue"><div class="dot"></div>Extended due date<br><b>${u.fmtDate(x.to)}</b></div>
       </div></div>`;
   }
@@ -61,21 +76,53 @@ if (!s || s.type !== 'supplier') {
     <div class="stack" style="margin:12px 0">${notes.join('')}</div>
     <div class="grid grid-3">
       <div class="card"><div class="stat-label">Payable</div><div class="stat-value">${u.fmtRM(payable)}</div><div class="stat-sub">${open.length} open invoice${open.length === 1 ? '' : 's'}</div></div>
-      <div class="card green"><div class="stat-label">Credits you can use here</div><div class="stat-value credits">${u.fmtTC(usable)}</div><div class="stat-sub">${u.fmtRM(TC.rules.creditsToRM(usable))} value · balance minus credits this supplier funded</div></div>
+      <div class="card green"><div class="stat-label">Credits you can use here</div><div class="stat-value credits">${u.fmtTC(usable)}</div>
+        ${canBuy.length ? `<ul class="stat-sub buy-list">${canBuy.join('')}</ul>` : '<div class="stat-sub">Your balance minus credits earned from this supplier.</div>'}</div>
       ${lastExt ? `<div class="card blue"><div class="stat-label">New due date</div><div class="stat-value">${u.fmtDate(lastExt.dueDate)}</div><div class="stat-sub">${u.esc(lastExt.number)}, was ${u.fmtDate(lastExt.originalDueDate)}</div></div>` : `<div class="card flat"><div class="stat-label">New due date</div><div class="stat-sub" style="margin-top:8px">Shown here after you extend an invoice.</div></div>`}
     </div>
     ${timeline}
     <h2 style="margin-top:28px;font-size:1.3rem">Invoices</h2>
-    <div class="table-wrap"><table><thead><tr><th>Invoice</th><th class="num">Amount</th><th class="num">Unpaid</th><th>Due date</th><th>Status</th><th></th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>Invoice</th><th class="num">Amount</th><th class="num">Unpaid</th><th>Invoice due date</th><th>Status</th><th></th></tr></thead><tbody>
       ${invs.map((i) => {
         const block = S.extensionBlock(i);
-        const act = !block && active ? `<a class="btn sm orange" href="extend.html?id=${i.id}">Use credits</a>` : '';
+        const canAsk = !block && active;
         const pay = !S.payEarlyBlock(i) ? `<a class="btn sm" href="pay-early.html?id=${i.id}">Pay early</a>` : '';
-        return `<tr><td><a href="invoice.html?id=${i.id}">${u.esc(i.number)}</a></td><td class="num">${u.fmtRM(i.amount)}</td><td class="num">${u.fmtRM(S.remaining(i))}</td><td>${u.fmtDate(i.dueDate)}</td><td>${ui.statusChip(i)}</td><td><div class="row" style="gap:6px;justify-content:flex-end">${pay}${act}</div></td></tr>`;
+        const use = canAsk ? `<a class="btn sm orange" href="extend.html?id=${i.id}">Use credits</a>` : '';
+        const ask = canAsk ? `<button class="btn sm secondary" data-ask="${i.id}">Ask for extra time (no credits)</button>` : '';
+        return `<tr><td><a href="invoice.html?id=${i.id}">${u.esc(i.number)}</a></td><td class="num">${u.fmtRM(i.amount)}</td><td class="num">${u.fmtRM(S.remaining(i))}</td><td>${u.fmtDate(i.dueDate)}</td><td>${ui.statusChip(i)}</td><td><div class="row" style="gap:6px;justify-content:flex-end">${pay}${use}${ask}</div></td></tr>`;
       }).join('') || '<tr><td colspan="6" class="empty">No invoices with this supplier yet.</td></tr>'}
     </tbody></table></div>
-    ${a ? `<div class="card flat" style="margin-top:20px"><h3>Agreement terms</h3><dl class="kv small"><dt>Status</dt><dd>${active ? 'Active' : u.esc(a.status.replace('_', ' '))}</dd><dt>Period</dt><dd>${a.start ? u.fmtDate(a.start) + ' – ' + u.fmtDate(a.end) : '–'}</dd><dt>Max extension</dt><dd>${a.maxDays} days</dd><dt>Max invoice amount</dt><dd>${u.fmtRM(a.maxAmount)}</dd><dt>Partial early payments</dt><dd>${a.partial ? 'Accepted' : 'Not accepted'}</dd></dl><a class="small" href="agreement.html?id=${a.id}">Open agreement</a></div>` : ''}`;
+    ${a ? `<div class="card flat" style="margin-top:20px"><h3>Agreement terms</h3>
+      <dl class="kv small"><dt>Status</dt><dd>${active ? 'Active' : u.esc(a.status.replace('_', ' '))}</dd></dl>
+      ${ui.agreementTerms(a)}
+      <dl class="kv small"><dt>Partial early payments</dt><dd>${a.partial ? 'Accepted' : 'Not accepted'}</dd></dl>
+      <p class="small" style="margin:10px 0 6px">Stamp duty: RM10, e-stamped on signing (demo).</p>
+      <a class="small" href="agreement.html?id=${a.id}">Open agreement</a></div>` : ''}`;
+
+  main.querySelectorAll('[data-ask]').forEach((b) => b.addEventListener('click', () => askNoCredits(S.invoice(b.dataset.ask), a)));
 }
+
+/** "Ask for extra time (no credits)": within the agreement's day limit, the supplier decides, no credits deducted. */
+async function askNoCredits(i, a) {
+  const v = await ui.modal({
+    title: 'Ask for extra time (no credits)',
+    body: `<p class="small">${u.esc(i.number)} · ${u.fmtRM(S.remaining(i))} · invoice due date ${u.fmtDate(i.dueDate)}</p>
+      <div class="field"><label for="nc-days">Extra days</label><input id="nc-days" type="number" min="1" max="${a.maxDays}" step="1" value="${Math.min(7, a.maxDays)}">
+        <div class="note">Up to ${a.maxDays} days under your agreement with ${u.esc(s.name)}.</div></div>
+      <p class="small muted" style="margin:0">No credits are used or held. ${u.esc(s.name)} approves or declines this request.</p>`,
+    actions: [{ label: 'Cancel', cls: 'secondary', value: null }, { label: 'Send request', collect: (m) => m.querySelector('#nc-days').value }],
+  });
+  if (v == null) return;
+  try {
+    S.requestNoCreditExtension(i.id, v);
+    ui.toast(`Request sent to ${s.name}`);
+    render();
+  } catch (err) {
+    ui.modal({ title: 'Couldn’t send request', body: `<p>${u.esc(err.message)}</p>` });
+  }
+}
+
+render();
 </script>
 </body>
 </html>

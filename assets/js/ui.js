@@ -31,7 +31,7 @@ TC.ui = (function () {
         ${link('about.html', 'About', 'about')}
         ${link('help.html', 'Help', 'help')}
         ${right}
-      </nav></div></header>`;
+      </nav>${langSwitch()}</div></header>`;
   }
 
   function dashboardPath(b) {
@@ -65,8 +65,11 @@ TC.ui = (function () {
             <button data-logout>Log out</button>
           </div>
         </div>
-      </nav></div></header>`;
+      </nav>${langSwitch()}</div></header>`;
   }
+
+  const langSwitch = () => (TC.i18n ? TC.i18n.switcher() : '');
+  const isBM = () => !!(TC.i18n && TC.i18n.lang === 'ms');
 
   /* ---------------------------------------------------------------- footer */
   function footer() {
@@ -88,7 +91,8 @@ TC.ui = (function () {
           <a href="${r}privacy.html">Privacy</a>
         </div>
       </div>
-      <p class="disclosure">${DISCLOSURE}</p>
+      <p class="disclosure">${DISCLOSURE} <a class="disclosure-link" href="${r}help.html#complaints">Complaints</a></p>
+      ${isBM() ? '<p class="draft-note" data-no-i18n>Terjemahan draf</p>' : ''}
       <div class="row between small" style="color:#94A3B8">
         <span>© ${new Date().getFullYear()} TimeCredit prototype. All businesses shown are fictional demo data.</span>
         <button class="reset" data-reset>Reset demo data</button>
@@ -100,10 +104,19 @@ TC.ui = (function () {
     return `<div class="demo-banner">Prototype – demo data stored only in your browser. No real payments, and nothing is sent anywhere.</div>`;
   }
 
-  function planBanner() {
-    if (sessionStorage.getItem('tc_plan_banner') !== '1') return '';
-    return `<div class="plan-banner">✓ Plan switched. Demo only: no payment is taken. <button class="btn ghost sm" data-dismiss-plan>Dismiss</button></div>`;
+  /**
+   * Shown once, on the page load right after a plan change, and only if the plan it announces is
+   * still the business's plan. The flag is cleared as soon as it's read, so it never lingers.
+   */
+  function planBanner(me) {
+    const flag = sessionStorage.getItem('tc_plan_banner');
+    sessionStorage.removeItem('tc_plan_banner');
+    if (!flag) return '';
+    const [bizId, plan] = flag.split(':');
+    if (bizId !== me.id || plan !== me.plan) return '';
+    return `<div class="plan-banner">✓ Plan switched to ${S.PLANS[plan].name}. Demo only: no payment is taken. <button class="btn ghost sm" data-dismiss-plan>Dismiss</button></div>`;
   }
+  function flagPlanBanner(me, plan) { sessionStorage.setItem('tc_plan_banner', `${me.id}:${plan}`); }
 
   /* ------------------------------------------------------------------ init */
   function wireGlobal() {
@@ -130,7 +143,7 @@ TC.ui = (function () {
         return;
       }
       if (t.matches('[data-upgrade]')) { upgrade(t.dataset.upgrade); return; }
-      if (t.matches('[data-dismiss-plan]')) { sessionStorage.removeItem('tc_plan_banner'); t.closest('.plan-banner').remove(); return; }
+      if (t.matches('[data-dismiss-plan]')) { t.closest('.plan-banner').remove(); return; }
       if (t.matches('[data-account]')) {
         if (e.target.closest('[data-account-menu]')) return;
         t.querySelector('[data-account-menu]').classList.toggle('open');
@@ -151,7 +164,7 @@ TC.ui = (function () {
     if (!me) { location.replace(ROOT() + 'login.html?next=' + encodeURIComponent(location.pathname.split('/').pop() + location.search)); throw new Error('redirect'); }
     if (opts.role && me.type !== opts.role) { location.replace(ROOT() + dashboardPath(me)); throw new Error('redirect'); }
     document.body.classList.add('app');
-    document.body.insertAdjacentHTML('afterbegin', demoBanner() + appHeader(me, opts.active) + planBanner());
+    document.body.insertAdjacentHTML('afterbegin', demoBanner() + appHeader(me, opts.active) + planBanner(me));
     document.body.insertAdjacentHTML('beforeend', footer());
     wireGlobal();
     return me;
@@ -203,7 +216,7 @@ TC.ui = (function () {
     });
     if (!ok) return;
     S.setPlan(me.id, planKey);
-    sessionStorage.setItem('tc_plan_banner', '1');
+    flagPlanBanner(me, planKey);
     location.reload();
   }
 
@@ -220,7 +233,7 @@ TC.ui = (function () {
     const ok = await modal({ title: `Switch to ${S.PLANS[v].name}?`, body: '<p class="muted">Features from your current plan will be locked again. Demo only: no payment is taken.</p>', actions: [{ label: 'Cancel', cls: 'secondary', value: false }, { label: 'Confirm', value: true }] });
     if (!ok) return;
     S.setPlan(me.id, v);
-    sessionStorage.setItem('tc_plan_banner', '1');
+    flagPlanBanner(me, v);
     location.reload();
   }
 
@@ -241,10 +254,29 @@ TC.ui = (function () {
     return `<span class="chip ${s.cls}">${s.label}</span>${pending ? ' <span class="chip orange">Extension pending</span>' : ''}`;
   }
 
+  /**
+   * The agreement's period and extension limits, worded the same everywhere they appear.
+   * opts.limitsOnly hides the period; amounts are invoice sizes (RM), not credit values.
+   */
+  function agreementTerms(a, opts = {}) {
+    const period = a.start ? `${u.fmtDate(a.start)} – ${u.fmtDate(a.end)}` : '12 months from the day both sides sign';
+    return `<dl class="kv small">
+      ${opts.limitsOnly ? '' : `<dt>Agreement period (12 months)</dt><dd>${period}<div class="note">The dates this supplier agreement covers. Each invoice has its own due date.</div></dd>`}
+      <dt>Most extra days per invoice</dt><dd>${a.maxDays} days</dd>
+      <dt>Largest invoice you can extend</dt><dd>${u.fmtRM(a.maxAmount, { dec: 0 })}<div class="note">Extensions are allowed on invoices up to ${u.fmtRM(a.maxAmount, { dec: 0 })}.</div></dd>
+    </dl>`;
+  }
+
+  /** Yellow note on SME screens when part of the balance was earned from this supplier. */
+  function fundedNote(sup, funded, opts = {}) {
+    if (!(funded > 0)) return '';
+    return `<div class="alert warn ${opts.small ? 'small' : ''}">${u.fmtTC(funded)} were earned from ${u.esc(sup.name)}, so they can only be used with your other suppliers. You can still ask ${u.esc(sup.name)} for extra time directly under your agreement.</div>`;
+  }
+
   // Demo business names already end in "(demo)", so no separate tag is needed.
   function demoTag() {
     return '';
   }
 
-  return { DISCLOSURE, LOGO_SVG, publicPage, appPage, modal, toast, upgrade, changePlan, gate, statusChip, demoTag, dashboardPath, root: ROOT };
+  return { DISCLOSURE, LOGO_SVG, publicPage, appPage, modal, toast, upgrade, changePlan, gate, statusChip, demoTag, dashboardPath, agreementTerms, fundedNote, root: ROOT };
 })();

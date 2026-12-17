@@ -9,6 +9,7 @@
 <body data-root="../">
 <main class="container app-main" id="main"></main>
 
+<script src="../assets/js/i18n.js"></script>
 <script src="../assets/js/util.js"></script>
 <script src="../assets/js/rules.js"></script>
 <script src="../assets/js/store.js"></script>
@@ -17,6 +18,8 @@
 const me = TC.ui.appPage({ role: 'supplier', active: 'dashboard' });
 const S = TC.store, u = TC.util, ui = TC.ui, R = TC.rules;
 const main = document.getElementById('main');
+
+const REASON_CHIPS = { over_cap: 'Cap reached', over_days: 'Over the day limit', over_amount: 'Over the invoice limit', no_credits: 'No credits' };
 
 function render() {
   const reqs = S.db().requests.filter((r) => r.supplierId === me.id && r.status === 'pending').sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
@@ -37,7 +40,7 @@ function render() {
 
     <div class="grid grid-4" style="margin-top:12px">
       <div class="card green"><div class="stat-label">Credits wallet</div><div class="stat-value credits">${u.fmtTC(bal.available)}</div><div class="stat-sub">${u.fmtRM(R.creditsToRM(bal.available))} if cashed out</div></div>
-      <div class="card ${reqs.length ? 'orange' : ''}"><div class="stat-label">Requests to approve</div><div class="stat-value">${reqs.length}</div><div class="stat-sub">beyond agreed limits or cap</div></div>
+      <div class="card ${reqs.length ? 'orange' : ''}"><div class="stat-label">Requests to approve</div><div class="stat-value">${reqs.length}</div><div class="stat-sub">beyond agreed limits or cap, or without credits</div></div>
       <div class="card ${toConfirm.length ? 'orange' : ''}"><div class="stat-label">Invoices to confirm</div><div class="stat-value">${toConfirm.length}</div><div class="stat-sub">scanned by your SMEs</div></div>
       <div class="card"><div class="stat-label">Extensions outstanding</div><div class="stat-value">${u.fmtRM(outstanding, { dec: 0 })}</div><div class="stat-sub">of ${u.fmtRM(me.capRM, { dec: 0 })} total cap</div><div class="bar ${capPct >= 90 ? 'orange' : 'blue'}"><span style="width:${capPct}%"></span></div></div>
     </div>
@@ -48,12 +51,15 @@ function render() {
       return `<div class="card"><div class="row between" style="align-items:flex-start">
         <div><b><a href="sme-profile.html?id=${sme.id}">${u.esc(sme.name)}</a></b>${ui.demoTag(sme)} · ${u.esc(i.number)} · ${u.fmtRM(r.amountRM)}
           <div class="small muted">Asked ${u.fmtDateTime(r.createdAt)} · due ${u.fmtDate(i.dueDate)} → <b>${u.fmtDate(u.addDays(i.dueDate, r.days))}</b> (+${r.days} days)</div>
-          <div class="row small" style="margin-top:8px">${r.reasons.map((x) => `<span class="chip orange">${x.code === 'over_cap' ? 'Cap reached' : x.code === 'over_days' ? 'Over max days' : 'Over max invoice amount'}</span>`).join('')}</div>
+          <div class="row small" style="margin-top:8px">${r.reasons.map((x) => `<span class="chip ${x.code === 'no_credits' ? 'blue' : 'orange'}">${REASON_CHIPS[x.code] || x.code}</span>`).join('')}</div>
           <ul class="small muted" style="margin:6px 0 0;padding-left:18px">${r.reasons.map((x) => `<li>${u.esc(x.text)}</li>`).join('')}</ul></div>
         <div style="min-width:240px">
-          <div class="row between small"><span>Credits used</span><b>${u.fmtTC(r.needed)}</b></div>
+          ${r.type === 'no_credit'
+            ? `<div class="row between small"><span>Credits used</span><b>None</b></div>
+               <div class="small muted" style="max-width:240px">The SME asked directly under your agreement. You receive no credits if you approve.</div>`
+            : `<div class="row between small"><span>Credits used</span><b>${u.fmtTC(r.needed)}</b></div>
           <div class="row between small"><span>TimeCredit fee</span><b>${u.fmtRM(r.feeRM)}</b></div>
-          <div class="row between small"><span>You receive</span><b class="credits">${u.fmtTC(r.supplierCredits)}</b></div>
+          <div class="row between small"><span>You receive</span><b class="credits">${u.fmtTC(r.supplierCredits)}</b></div>`}
           <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn sm danger" data-decline="${r.id}">Decline</button><button class="btn sm green" data-approve="${r.id}">Approve</button></div>
         </div></div></div>`;
     }).join('')}</div>` : '<div class="card flat empty">No requests waiting. Requests within your agreements and under your cap are approved automatically.</div>'}
@@ -87,8 +93,8 @@ function render() {
         <h2 style="font-size:1.3rem;margin-top:28px">Default limits</h2>
         <form class="card" id="limits">
           <div class="grid grid-2" style="gap:0 16px">
-            <div class="field"><label for="d-days">Max extension days</label><input id="d-days" type="number" min="1" max="90" value="${me.defaults.maxDays}"></div>
-            <div class="field"><label for="d-amt">Max invoice amount (RM)</label><input id="d-amt" type="number" min="100" step="100" value="${me.defaults.maxAmount}"></div>
+            <div class="field"><label for="d-days">Most extra days per invoice</label><input id="d-days" type="number" min="1" max="90" value="${me.defaults.maxDays}"></div>
+            <div class="field"><label for="d-amt">Largest invoice you can extend (RM)</label><input id="d-amt" type="number" min="100" step="100" value="${me.defaults.maxAmount}"></div>
           </div>
           <div class="field"><label for="d-cap">Total extension cap across all SMEs (RM)</label><input id="d-cap" type="number" min="1000" step="1000" value="${me.capRM}">
             <div class="hint">Within an agreement but over this cap, requests come to you for manual approval.</div></div>
@@ -110,11 +116,15 @@ main.addEventListener('click', async (e) => {
   try {
     if (b.dataset.approve) {
       const r = S.request(b.dataset.approve);
-      const ok = await ui.modal({ title: 'Approve extension?', body: `<p>${u.esc(S.biz(r.smeId).name)} gets ${r.days} extra days on ${u.esc(S.invoice(r.invoiceId).number)}. You receive <b>${u.fmtTC(r.supplierCredits)}</b> (${u.fmtRM(R.creditsToRM(r.supplierCredits))}) after the ${u.fmtRM(r.feeRM)} TimeCredit fee.</p>`, actions: [{ label: 'Cancel', cls: 'secondary', value: false }, { label: 'Approve', cls: 'green', value: true }] });
+      const noCredit = r.type === 'no_credit';
+      const ok = await ui.modal({ title: 'Approve extension?', body: noCredit
+        ? `<p>${u.esc(S.biz(r.smeId).name)} gets ${r.days} extra days on ${u.esc(S.invoice(r.invoiceId).number)}. No credits are used, so you receive no credits.</p>`
+        : `<p>${u.esc(S.biz(r.smeId).name)} gets ${r.days} extra days on ${u.esc(S.invoice(r.invoiceId).number)}. You receive <b>${u.fmtTC(r.supplierCredits)}</b> (${u.fmtRM(R.creditsToRM(r.supplierCredits))}) after the ${u.fmtRM(r.feeRM)} TimeCredit fee.</p>`, actions: [{ label: 'Cancel', cls: 'secondary', value: false }, { label: 'Approve', cls: 'green', value: true }] });
       if (!ok) return;
-      S.approve(r.id); ui.toast('Approved. Due date moved and credits added to your wallet.');
+      S.approve(r.id); ui.toast(noCredit ? 'Approved. Due date moved.' : 'Approved. Due date moved and credits added to your wallet.');
     } else if (b.dataset.decline) {
-      const ok = await ui.modal({ title: 'Decline extension?', body: '<p>The SME keeps the original due date and their held credits are released.</p>', actions: [{ label: 'Cancel', cls: 'secondary', value: false }, { label: 'Decline', cls: 'orange', value: true }] });
+      const r = S.request(b.dataset.decline);
+      const ok = await ui.modal({ title: 'Decline extension?', body: r.type === 'no_credit' ? '<p>The SME keeps the original due date.</p>' : '<p>The SME keeps the original due date and their held credits are released.</p>', actions: [{ label: 'Cancel', cls: 'secondary', value: false }, { label: 'Decline', cls: 'orange', value: true }] });
       if (!ok) return;
       S.decline(b.dataset.decline); ui.toast('Request declined');
     } else if (b.dataset.confirm) {

@@ -20,6 +20,7 @@
   <div class="stack" id="pro"></div>
 </main>
 
+<script src="../assets/js/i18n.js"></script>
 <script src="../assets/js/util.js"></script>
 <script src="../assets/js/rules.js"></script>
 <script src="../assets/js/cashcheck.js"></script>
@@ -64,7 +65,7 @@ const daysGained = invs.flatMap((i) => i.extensions).reduce((n, x) => n + x.days
 const reportHTML = `<div class="card"><div class="row between"><h3 style="margin:0">Financial report · last 6 months</h3><button class="btn sm secondary" id="csv">Download transactions (CSV)</button></div>
   <div class="grid grid-4" style="margin-top:14px">
     <div><div class="stat-label">Paid early</div><div class="stat-value">${u.fmtRM(paidEarly, { dec: 0 })}</div></div>
-    <div><div class="stat-label">Credits earned</div><div class="stat-value credits">${u.fmtTC(earned)}</div><div class="stat-sub">${u.fmtRM(R.creditsToRM(earned))}</div></div>
+    <div><div class="stat-label">Credits earned</div><div class="stat-value credits">${u.fmtTC(earned)}</div><div class="stat-sub">for extra days with your suppliers</div></div>
     <div><div class="stat-label">Credits spent</div><div class="stat-value">${u.fmtTC(spent)}</div></div>
     <div><div class="stat-label">Extra days gained</div><div class="stat-value">${daysGained}</div><div class="stat-sub">across ${invs.filter((i) => i.extensions.length).length} invoices</div></div>
   </div>

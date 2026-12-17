@@ -9,6 +9,7 @@
 <body data-root="../">
 <main class="container app-main" id="main" style="max-width:860px"></main>
 
+<script src="../assets/js/i18n.js"></script>
 <script src="../assets/js/util.js"></script>
 <script src="../assets/js/rules.js"></script>
 <script src="../assets/js/store.js"></script>
@@ -58,11 +59,11 @@ function render() {
     const p = a.proposal;
     if (p && p.by !== role) {
       actions = `<div class="card orange"><h3>${u.esc(other.name)} proposed updated terms</h3>
-        <dl class="kv small"><dt>Max extension</dt><dd>${a.maxDays} → <b>${p.maxDays} days</b></dd><dt>Max invoice amount</dt><dd>${u.fmtRM(a.maxAmount)} → <b>${u.fmtRM(p.maxAmount)}</b></dd><dt>Partial early payments</dt><dd>${a.partial ? 'Accepted' : 'Not accepted'} → <b>${p.partial ? 'Accepted' : 'Not accepted'}</b></dd></dl>
+        <dl class="kv small"><dt>Most extra days per invoice</dt><dd>${a.maxDays} → <b>${p.maxDays} days</b></dd><dt>Largest invoice you can extend</dt><dd>${u.fmtRM(a.maxAmount, { dec: 0 })} → <b>${u.fmtRM(p.maxAmount, { dec: 0 })}</b></dd><dt>Partial early payments</dt><dd>${a.partial ? 'Accepted' : 'Not accepted'} → <b>${p.partial ? 'Accepted' : 'Not accepted'}</b></dd></dl>
         <p class="small muted">The current terms stay until you sign the updated version.</p>
         <div class="row"><button class="btn" id="accept-update">Sign updated version</button><button class="btn secondary" id="reject-update">Keep current terms</button></div></div>`;
     } else if (p && p.by === role) {
-      actions = `<div class="alert info">You proposed updated terms (max ${p.maxDays} days, max ${u.fmtRM(p.maxAmount)}, partial ${p.partial ? 'accepted' : 'not accepted'}). They apply once ${u.esc(other.name)} signs.
+      actions = `<div class="alert info">You proposed updated terms (up to ${p.maxDays} extra days per invoice, invoices up to ${u.fmtRM(p.maxAmount, { dec: 0 })}, partial payments ${p.partial ? 'accepted' : 'not accepted'}). They apply once ${u.esc(other.name)} signs.
         <div style="margin-top:10px"><button class="btn sm secondary" id="sim-update">Demo shortcut: simulate ${u.esc(other.name)} signing</button></div></div>`;
     } else {
       actions = `<div class="row"><button class="btn secondary" id="propose">Propose updated terms</button></div>`;
@@ -87,26 +88,31 @@ function render() {
       <div class="card">
         <h3>Parties</h3>
         <dl class="kv"><dt>SME (buyer)</dt><dd>${u.esc(sme.name)}${ui.demoTag(sme)} · SSM ${u.esc(sme.ssm)}</dd><dt>Supplier</dt><dd>${u.esc(sup.name)}${ui.demoTag(sup)} · SSM ${u.esc(sup.ssm)}</dd>
-        <dt>Period</dt><dd>${a.start ? `${u.fmtDate(a.start)} – ${u.fmtDate(a.end)}` : '12 months from the day both sides sign'}</dd></dl>
+        <dt>Agreement period (12 months)</dt><dd>${a.start ? `${u.fmtDate(a.start)} – ${u.fmtDate(a.end)}` : '12 months from the day both sides sign'}<div class="note">The dates this supplier agreement covers. Each invoice has its own due date.</div></dd></dl>
       </div>
       <div class="card">
         <h3>1. Reward terms</h3>
-        <p class="small">The SME earns <b>1 Time Credit per RM1 paid, for each day paid early</b> (1,000 TC = RM1). ${u.esc(sup.name)} funds the reward from the payment and receives the amount paid minus the credits' RM value.</p>
+        ${role === 'sme'
+          ? `<p class="small">The SME earns <b>1 Time Credit for every RM1 paid, for each day paid early</b>. ${u.esc(sup.name)} funds the reward from the payment. The credits can be used for extra days with other participating suppliers.</p>`
+          : `<p class="small">The SME earns <b>1 Time Credit per RM1 paid, for each day paid early</b> (1,000 TC = RM1). ${u.esc(sup.name)} funds the reward from the payment and receives the amount paid minus the credits' RM value.</p>`}
         <h3>2. Extension limits</h3>
         <div class="grid grid-3">
-          <div class="field"><label for="maxDays">Max extension (days)</label><input id="maxDays" type="number" min="1" max="90" value="${a.maxDays}" ${canEditLimits ? '' : 'disabled'}></div>
-          <div class="field"><label for="maxAmount">Max invoice amount (RM)</label><input id="maxAmount" type="number" min="100" step="100" value="${a.maxAmount}" ${canEditLimits ? '' : 'disabled'}></div>
+          <div class="field"><label for="maxDays">Most extra days per invoice</label><input id="maxDays" type="number" min="1" max="90" value="${a.maxDays}" ${canEditLimits ? '' : 'disabled'}></div>
+          <div class="field"><label for="maxAmount">Largest invoice you can extend (RM)</label><input id="maxAmount" type="number" min="100" step="100" value="${a.maxAmount}" ${canEditLimits ? '' : 'disabled'}>
+            <div class="note" id="maxAmount-note">Extensions are allowed on invoices up to ${u.fmtRM(a.maxAmount, { dec: 0 })}.</div></div>
           <div class="field"><label>Partial early payments</label><label class="switch"><input type="checkbox" id="partial" ${a.partial ? 'checked' : ''} ${canEditLimits ? '' : 'disabled'}> <span id="partial-l">${a.partial ? 'Accepted' : 'Not accepted'}</span></label></div>
         </div>
         <p class="small muted" style="margin:0">${canEditLimits ? `Prefilled from your default limits. You can change them for ${u.esc(sme.name)} before signing${a.smeSignedAt ? '; if you do, the SME has to sign again' : ''}.` : 'Requests within these limits (and under the supplier’s total cap) are approved instantly. Beyond them, the supplier approves or declines.'}</p>
         <h3 style="margin-top:16px">3. Credits</h3>
-        <p class="small">${u.esc(sup.name)} recognises Time Credits earned with other participating suppliers. Credits funded by ${u.esc(sup.name)} can't be used with ${u.esc(sup.name)}. A TimeCredit fee of 8% (minimum RM5) comes out of the credits the supplier receives.</p>
+        <p class="small">${u.esc(sup.name)} recognises Time Credits earned with other participating suppliers. Credits funded by ${u.esc(sup.name)} can't be used with ${u.esc(sup.name)}, but the SME can still ask ${u.esc(sup.name)} for extra time directly, without credits, within the day limit above. A TimeCredit fee of 8% (${role === 'sme' ? 'at least 5,000 TC' : 'minimum RM5'}) comes out of the credits the supplier receives.</p>
         <h3>4. Data sharing</h3>
         <p class="small">${u.esc(sup.name)} can see ${u.esc(sme.name)}'s business details and payment history. Cash-flow data is shared only on paid plans and only with the SME's consent (currently: <b>${a.shareCashflow ? 'consent given' : 'not shared'}</b>).</p>
         <h3>5. Ending early</h3>
         <ul class="small">${S.TERMINATION_REASONS.map((r) => `<li>${u.esc(r)}</li>`).join('')}</ul>
         <h3>6. Changes and renewal</h3>
-        <p class="small" style="margin:0">This agreement changes only if both sides sign an updated version. Both sides get a renewal reminder 30 days before it ends.</p>
+        <p class="small">This agreement changes only if both sides sign an updated version. Both sides get a renewal reminder 30 days before it ends.</p>
+        <h3>7. Stamp duty</h3>
+        <p class="small" style="margin:0">Stamp duty: RM10, e-stamped on signing (demo).</p>
       </div>
       <div class="card"><h3>Signatures</h3><div class="row" style="align-items:stretch">${sig(sme.name + ' (SME)', a.smeSignedAt)}${sig(sup.name + ' (supplier)', a.supplierSignedAt)}</div>
         <p class="small muted" style="margin:10px 0 0">Both acceptances are time-stamped. Demo: these are simulated e-signatures.</p></div>
@@ -114,6 +120,7 @@ function render() {
 
   const $ = (id) => document.getElementById(id);
   const limits = () => ({ maxDays: Math.floor(Number($('maxDays').value)), maxAmount: Number($('maxAmount').value), partial: $('partial').checked });
+  if ($('maxAmount')) $('maxAmount').addEventListener('input', () => { $('maxAmount-note').textContent = `Extensions are allowed on invoices up to ${u.fmtRM(Number($('maxAmount').value) || 0, { dec: 0 })}.`; });
   if ($('partial')) $('partial').addEventListener('change', () => { $('partial-l').textContent = $('partial').checked ? 'Accepted' : 'Not accepted'; });
   if ($('sign')) $('sign').addEventListener('click', () => {
     if (!$('agree').checked) { $('sign-err').textContent = 'Tick the box to confirm you’ve read the agreement.'; $('sign-err').classList.remove('hidden'); return; }
@@ -128,8 +135,8 @@ function render() {
   if ($('propose')) $('propose').addEventListener('click', async () => {
     const v = await ui.modal({
       title: 'Propose updated terms',
-      body: `<div class="field"><label>Max extension (days)</label><input id="p-days" type="number" min="1" max="90" value="${a.maxDays}"></div>
-        <div class="field"><label>Max invoice amount (RM)</label><input id="p-amt" type="number" min="100" step="100" value="${a.maxAmount}"></div>
+      body: `<div class="field"><label for="p-days">Most extra days per invoice</label><input id="p-days" type="number" min="1" max="90" value="${a.maxDays}"></div>
+        <div class="field"><label for="p-amt">Largest invoice you can extend (RM)</label><input id="p-amt" type="number" min="100" step="100" value="${a.maxAmount}"></div>
         <label class="switch"><input type="checkbox" id="p-part" ${a.partial ? 'checked' : ''}> Accept partial early payments</label>
         <p class="small muted" style="margin-top:12px">The current terms stay until ${u.esc(other.name)} signs the updated version.</p>`,
       actions: [{ label: 'Cancel', cls: 'secondary', value: null }, { label: 'Send proposal', collect: (m) => ({ maxDays: Math.floor(Number(m.querySelector('#p-days').value)), maxAmount: Number(m.querySelector('#p-amt').value), partial: m.querySelector('#p-part').checked }) }],

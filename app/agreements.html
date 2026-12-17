@@ -15,12 +15,14 @@
     </div>
   </div>
   <div id="notices" class="stack" style="margin:16px 0"></div>
+  <p class="small muted" style="margin:0 0 8px">Agreement period: the dates each supplier agreement covers. Each invoice has its own due date.</p>
   <div class="table-wrap"><table>
-    <thead><tr><th id="who">With</th><th>Status</th><th>Start</th><th>End</th><th>Max days</th><th class="num">Max invoice</th><th>Partial</th><th></th></tr></thead>
+    <thead><tr><th id="who">With</th><th>Status</th><th>Agreement period (12 months)</th><th>Most extra days per invoice</th><th class="num">Largest invoice you can extend</th><th>Partial</th><th></th></tr></thead>
     <tbody id="rows"></tbody>
   </table></div>
 </main>
 
+<script src="../assets/js/i18n.js"></script>
 <script src="../assets/js/util.js"></script>
 <script src="../assets/js/rules.js"></script>
 <script src="../assets/js/store.js"></script>
@@ -53,8 +55,8 @@ list.forEach((a) => {
 document.getElementById('notices').innerHTML = notes.join('');
 document.getElementById('rows').innerHTML = list.map((a) => {
   const other = S.biz(isSme ? a.supplierId : a.smeId);
-  return `<tr><td><b>${u.esc(other.name)}</b>${ui.demoTag(other)}</td><td>${label(a)}</td><td>${u.fmtDate(a.start)}</td><td>${u.fmtDate(a.end)}</td><td>${a.maxDays}</td><td class="num">${u.fmtRM(a.maxAmount, { dec: 0 })}</td><td>${a.partial ? 'Yes' : 'No'}</td><td><a class="btn sm secondary" href="agreement.html?id=${a.id}">Open</a></td></tr>`;
-}).join('') || `<tr><td colspan="8" class="empty">No agreements yet.${isSme ? ' <a href="marketplace.html">Find suppliers</a> and request one.' : ' SMEs request agreements from your supplier profile.'}</td></tr>`;
+  return `<tr><td><b>${u.esc(other.name)}</b>${ui.demoTag(other)}</td><td>${label(a)}</td><td class="nowrap">${a.start ? `${u.fmtDate(a.start)} – ${u.fmtDate(a.end)}` : 'Starts when both sides sign'}</td><td>${a.maxDays} days</td><td class="num">${u.fmtRM(a.maxAmount, { dec: 0 })}</td><td>${a.partial ? 'Yes' : 'No'}</td><td><a class="btn sm secondary" href="agreement.html?id=${a.id}">Open</a></td></tr>`;
+}).join('') || `<tr><td colspan="7" class="empty">No agreements yet.${isSme ? ' <a href="marketplace.html">Find suppliers</a> and request one.' : ' SMEs request agreements from your supplier profile.'}</td></tr>`;
 </script>
 </body>
 </html>
