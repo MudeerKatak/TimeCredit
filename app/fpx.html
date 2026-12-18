@@ -33,7 +33,7 @@ if (!i || i.smeId !== me.id) {
   main.innerHTML = `<div class="page-head"><h1>FPX B2B payment</h1>${steps(2)}</div>
     <div class="alert warn" style="margin-bottom:16px"><b>Simulated.</b> This is not a real FPX page. No bank login, no money moves.</div>
     <div class="card">
-      <dl class="kv"><dt>Pay to</dt><dd>${u.esc(s.name)}</dd><dt>Reference</dt><dd>${u.esc(i.number)}</dd><dt>Payment date</dt><dd>${u.fmtDate(pending.date)} (${days} days early)</dd><dt>Amount</dt><dd><b>${u.fmtRM(pending.amount)}</b></dd></dl>
+      <dl class="kv"><dt>Pay to</dt><dd>${u.esc(s.name)}<div class="small muted">Paid through TimeCredit's BNM-registered payment partner (simulated).</div></dd><dt>Reference</dt><dd>${u.esc(i.number)}</dd><dt>Payment date</dt><dd>${u.fmtDate(pending.date)} (${days} days early)</dd><dt>Amount</dt><dd><b>${u.fmtRM(pending.amount)}</b></dd></dl>
       <div class="divider"></div>
       <p class="small muted">In the real product this step opens FPX B2B and your bank's own approval page. In this demo there's nothing to enter: press the button to simulate the bank approving the payment.</p>
       <div id="status"></div>

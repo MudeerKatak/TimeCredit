@@ -275,7 +275,7 @@
     [`Redemption fee: {0}% of the credits' RM value, minimum {1}, taken when an extension is approved, out of the credits the supplier receives. The SME pays nothing extra.`, `Fi penebusan: {0}% daripada nilai RM kredit, minimum {1}, dikenakan apabila lanjutan diluluskan, daripada kredit yang diterima pembekal. SME tidak membayar apa-apa tambahan.`],
     [`TimeCredit charges no commission on early payments.`, `TimeCredit tidak mengenakan komisen atas bayaran awal.`],
     [`{0}. Payments`, `{0}. Bayaran`],
-    [`Early payments are made by FPX B2B directly from the SME to the supplier. Credits appear once the payment is confirmed. TimeCredit doesn't lend money and doesn't hold customer funds as deposits.`, `Bayaran awal dibuat melalui FPX B2B terus daripada SME kepada pembekal. Kredit dipaparkan sebaik sahaja bayaran disahkan. TimeCredit tidak memberi pinjaman wang dan tidak memegang dana pelanggan sebagai deposit.`],
+    [`Early payments are made by FPX B2B to TimeCredit's payment partner, a merchant acquirer registered with Bank Negara Malaysia. The partner pays the supplier the amount paid minus the reward, and holds the reward in a trust account at a licensed bank until the credits are used or cashed out. Credits appear once the payment is confirmed. TimeCredit doesn't lend money and doesn't hold customer funds as deposits.`, `Bayaran awal dibuat melalui FPX B2B kepada rakan kongsi pembayaran TimeCredit, iaitu pemeroleh pedagang yang berdaftar dengan Bank Negara Malaysia. Rakan kongsi itu membayar pembekal amaun yang dibayar tolak ganjaran, dan menyimpan ganjaran itu dalam akaun amanah di bank berlesen sehingga kredit digunakan atau ditunaikan. Kredit dipaparkan sebaik sahaja bayaran disahkan. TimeCredit tidak memberi pinjaman wang dan tidak memegang dana pelanggan sebagai deposit.`],
     [`{0}. Complaints`, `{0}. Aduan`],
     [`You can make a complaint at any time using the <0>complaints form</0>. You'll get a reference number to follow up.`, `Anda boleh membuat aduan pada bila-bila masa menggunakan <0>borang aduan</0>. Anda akan menerima nombor rujukan untuk susulan.`],
     [`{0}. Privacy`, `{0}. Privasi`],
@@ -356,6 +356,14 @@
     [`Earn: {0} TC for every {1} you pay, for each day early · Spend: {2} TC for every {3} of the invoice, for each extra day`, `Peroleh: {0} TC bagi setiap {1} yang anda bayar, untuk setiap hari lebih awal · Guna: {2} TC bagi setiap {3} invois, untuk setiap hari tambahan`],
     [`Credits earned each month`, `Kredit diperoleh setiap bulan`],
     [`Credits earned each month. Hover, tap, or use the arrow keys to see the figures.`, `Kredit diperoleh setiap bulan. ${HOVER}`],
+    [`Credits spent each month`, `Kredit digunakan setiap bulan`],
+    [`Credits spent each month. Hover, tap, or use the arrow keys to see the figures.`, `Kredit digunakan setiap bulan. ${HOVER}`],
+    [`Credits spent`, `Kredit digunakan`],
+    [`Earned`, `Diperoleh`],
+    [`Spent`, `Digunakan`],
+    [`Show credits`, `Tunjukkan kredit`],
+    [`No credits earned yet. Pay an invoice early to start.`, `Belum ada kredit diperoleh. Bayar awal invois untuk bermula.`],
+    [`No credits spent yet. Use credits to get extra days from another supplier.`, `Belum ada kredit digunakan. Gunakan kredit untuk mendapatkan hari tambahan daripada pembekal lain.`],
     [`Credit planner`, `Perancang kredit`],
     [`Paid suppliers <0>(where you earned credits)</0>`, `Pembekal yang telah dibayar <0>(tempat anda memperoleh kredit)</0>`],
     [`{0} · {1}% paid early · <0>+{2} TC</0>`, `{0} · {1}% dibayar awal · <0>+{2} TC</0>`],
@@ -447,7 +455,7 @@
 
     /* -------------------------------------------------------- marketplace */
     [`Supplier marketplace`, `Pasaran pembekal`],
-    [`Find participating suppliers. You can earn and spend credits with any supplier you have an active {0}-month agreement with.`, `Cari pembekal yang menyertai. Anda boleh memperoleh dan menggunakan kredit dengan mana-mana pembekal yang mempunyai perjanjian {0} bulan aktif dengan anda.`],
+    [`Find participating suppliers. Earn credits with any supplier you have an active {0}-month agreement with. Spend them with any of the others, never the one that funded them.`, `Cari pembekal yang menyertai. Peroleh kredit dengan mana-mana pembekal yang mempunyai perjanjian {0} bulan aktif dengan anda. Gunakannya dengan mana-mana pembekal lain, bukan pembekal yang membiayainya.`],
     [`Recommended for you`, `Disyorkan untuk anda`],
     [`Based on what you already buy (flour & grains, sugar, packaging, dairy).`, `Berdasarkan apa yang anda sudah beli (tepung & bijirin, gula, pembungkusan, tenusu).`],
     [`No agreement`, `Tiada perjanjian`],
@@ -461,6 +469,19 @@
     [`Agreement active`, `Perjanjian aktif`],
     [`Open account`, `Buka akaun`],
     [`No suppliers match your search.`, `Tiada pembekal sepadan dengan carian anda.`],
+    [`<0>Marketplace</0> / <1>Suppliers</1>`, `<0>Pasaran</0> / <1>Pembekal</1>`],
+    [`{0} suppliers active`, `{0} pembekal aktif`],
+    [`Search by name, product, or category (e.g. butter, cocoa, boxes)`, `Cari mengikut nama, produk atau kategori dalam bahasa Inggeris (cth. butter, cocoa, boxes)`],
+    [`All suppliers ({0})`, `Semua pembekal ({0})`],
+    [`With agreement ({0})`, `Dengan perjanjian ({0})`],
+    [`Without agreement ({0})`, `Tanpa perjanjian ({0})`],
+    [`Agreement pending`, `Perjanjian belum selesai`],
+    [`Draft agreement`, `Draf perjanjian`],
+    [`Default terms: up to {0} extra days · invoices up to {1}`, `Terma lalai: sehingga {0} hari tambahan · invois sehingga {1}`],
+    [`Your terms: up to {0} extra days · invoices up to {1}`, `Terma anda: sehingga {0} hari tambahan · invois sehingga {1}`],
+    [`View profile`, `Lihat profil`],
+    [`SSM business profile checked (simulated in demo)`, `Profil perniagaan SSM disemak (simulasi dalam demo)`],
+    [`No suppliers match. Try another product or <0>scan an invoice</0> and invite your supplier.`, `Tiada pembekal sepadan. Cuba produk lain atau <0>imbas invois</0> dan jemput pembekal anda.`],
 
     /* ----------------------------------------- categories, products, text */
     [`Flour & grains`, `Tepung & bijirin`],
@@ -893,6 +914,7 @@
     [`FPX B2B (simulated)`, `FPX B2B (simulasi)`],
     [`<0>Simulated.</0> This is not a real FPX page. No bank login, no money moves.`, `<0>Simulasi.</0> Ini bukan halaman FPX sebenar. Tiada log masuk bank, tiada wang berpindah.`],
     [`Pay to`, `Bayar kepada`],
+    [`Paid through TimeCredit's BNM-registered payment partner (simulated).`, `Dibayar melalui rakan kongsi pembayaran TimeCredit yang berdaftar dengan BNM (simulasi).`],
     [`Reference`, `Rujukan`],
     [`{0} ({1} days early)`, `{0} ({1} hari lebih awal)`],
     [`In the real product this step opens FPX B2B and your bank's own approval page. In this demo there's nothing to enter: press the button to simulate the bank approving the payment.`, `Dalam produk sebenar, langkah ini membuka FPX B2B dan halaman kelulusan bank anda sendiri. Dalam demo ini tiada apa-apa untuk dimasukkan: tekan butang untuk simulasi bank meluluskan bayaran.`],
@@ -1190,11 +1212,14 @@
 
   // Sentences that carry text a user typed, so they can't be listed word for word.
   const COMPLAINT_FIELDS = { 'your name': 'nama anda', 'business name': 'nama perniagaan', 'a valid email': 'e-mel yang sah', 'what it’s about': 'perkara aduan', 'what happened (at least 10 characters)': 'apa yang berlaku (sekurang-kurangnya 10 aksara)', 'your consent': 'persetujuan anda' };
+  const CATEGORY_MS = { 'flour & grains': 'tepung & bijirin', sugar: 'gula', packaging: 'pembungkusan', dairy: 'tenusu', eggs: 'telur', 'cleaning supplies': 'bekalan pembersihan', spices: 'rempah', 'chocolate & cocoa': 'coklat & koko', 'cooking oil': 'minyak masak', 'fresh fruit': 'buah-buahan segar' };
   const patterns = [
     [/^Invite to (.+) recorded \(demo: nothing sent\)$/, 'Jemputan kepada $1 direkodkan (demo: tiada apa-apa dihantar)'],
     [/^Invite (.+)$/, 'Jemput $1'],
     [/^(.+) isn't on TimeCredit yet\.$/, '$1 belum berada di TimeCredit.'],
-    [/^Please add (.+)\.$/, (m, list) => `Sila tambah ${list.split(', ').map((x) => COMPLAINT_FIELDS[x] || x).join(', ')}.`],
+    // Marketplace: the categories come from the SME's active agreements, so the list varies.
+    [/^Based on what you already buy \((.+)\)\.$/, (m, list) => `Berdasarkan apa yang anda sudah beli (${list.split(', ').map((x) => (CATEGORY_MS[x] || x)).join(', ')}).`],
+    [/^Please add (.+)\.$/,(m, list) => `Sila tambah ${list.split(', ').map((x) => COMPLAINT_FIELDS[x] || x).join(', ')}.`],
   ];
 
   TC.i18n.start(dict, patterns);

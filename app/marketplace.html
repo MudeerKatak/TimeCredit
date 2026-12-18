@@ -7,17 +7,31 @@
 <link rel="stylesheet" href="../assets/css/styles.css">
 </head>
 <body data-root="../">
-<main class="container app-main">
+<main class="container app-main mkt">
   <div class="page-head">
+    <div class="mkt-crumb"><span>Marketplace</span> / <span>Suppliers</span></div>
     <h1>Supplier marketplace</h1>
-    <p class="muted">Find participating suppliers. You can earn and spend credits with any supplier you have an active 12-month agreement with.</p>
+    <div class="mkt-sub">
+      <p class="muted">Find participating suppliers. Earn credits with any supplier you have an active 12-month agreement with. Spend them with any of the others, never the one that funded them.</p>
+      <span class="mkt-count" id="count"></span>
+    </div>
   </div>
+
   <section id="rec"></section>
-  <div class="row" style="margin:24px 0 12px">
-    <input id="q" type="search" placeholder="Search by name or product, e.g. butter, cocoa, boxes" style="flex:1;min-width:220px">
-    <select id="cat" style="width:auto"></select>
+
+  <div class="mkt-tools">
+    <label class="mkt-search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Search by name, product, or category (e.g. butter, cocoa, boxes)" aria-label="Search by name, product, or category (e.g. butter, cocoa, boxes)">
+    </label>
+    <label class="mkt-select">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+      <select id="cat" aria-label="All industries & products"></select>
+    </label>
   </div>
-  <div id="chips" class="row" style="margin-bottom:16px"></div>
+  <div id="chips" class="mkt-pills"></div>
+
+  <h2 class="mkt-h2">All suppliers</h2>
   <div class="grid grid-3" id="list"></div>
 </main>
 
@@ -30,41 +44,89 @@
 const me = TC.ui.appPage({ role: 'sme', active: 'marketplace' });
 const S = TC.store, u = TC.util, ui = TC.ui;
 
+/* Small line icons (24×24, stroke) for each supplier category. */
+const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+const ICONS = {
+  flour: svg('<path d="M12 21V8"/><path d="M12 8c-2-1-3-3-3-5 2 0 3 2 3 5Zm0 0c2-1 3-3 3-5-2 0-3 2-3 5Z"/><path d="M12 13c-2.5 0-4-1.5-4.5-3.5 2.5 0 4 1.5 4.5 3.5Zm0 0c2.5 0 4-1.5 4.5-3.5-2.5 0-4 1.5-4.5 3.5Z"/><path d="M12 18c-2.5 0-4-1.5-4.5-3.5 2.5 0 4 1.5 4.5 3.5Zm0 0c2.5 0 4-1.5 4.5-3.5-2.5 0-4 1.5-4.5 3.5Z"/>'),
+  sugar: svg('<path d="m12 3 8 4.5v9L12 21l-8-4.5v-9Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/>'),
+  packaging: svg('<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5Z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9M7.5 5.2l9 4.6"/>'),
+  dairy: svg('<path d="M9 3h6v3l2 3v11a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V9l2-3Z"/><path d="M7 13h10"/>'),
+  eggs: svg('<path d="M12 3c3.5 0 6 5.2 6 9.5A6 6 0 0 1 6 12.5C6 8.2 8.5 3 12 3Z"/>'),
+  cleaning: svg('<path d="M9 10h6l1 11H8Z"/><path d="M10 10V6h4v4M14 6h3l1 2"/><path d="M19 3v.01M21 5v.01M21 1.5v.01"/>'),
+  spices: svg('<path d="M5 19c0-8 5-14 14-14 0 9-6 14-14 14Z"/><path d="M5 19 13 11"/>'),
+  chocolate: svg('<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M5 9h14M5 15h14M12 3v18"/>'),
+  oil: svg('<path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11Z"/>'),
+  fruit: svg('<path d="M12 8c-3-2-7-1-7 4 0 4 3 9 7 8 4 1 7-4 7-8 0-5-4-6-7-4Z"/><path d="M12 8c0-2 1-4 3-5"/>'),
+};
+const ICON_CAL = svg('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>');
+const ICON_TICK = svg('<path d="m5 12 5 5 9-10"/>');
+const ICON_PLUS = svg('<path d="M12 5v14M5 12h14"/>');
+const ICON_ARROW = svg('<path d="M5 12h14M13 6l6 6-6 6"/>');
+const SSM_NOTE = 'SSM business profile checked (simulated in demo)';
+
+const label = (c) => S.CATEGORY_LABELS[c] || c;
+const initials = (name) => name.replace(/\(demo\)/i, '').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+const money = (n) => u.fmtRM(n, { dec: 0 });
+
 function card(s) {
   const a = S.agreementBetween(me.id, s.id);
-  const status = S.isActive(a) ? '<span class="chip green">Agreement active</span>'
-    : a ? `<span class="chip orange">${a.status === 'draft' ? 'Draft agreement' : 'Agreement pending'}</span>` : '<span class="chip grey">No agreement</span>';
-  const btn = S.isActive(a) ? `<a class="btn sm secondary" href="supplier-account.html?id=${s.id}">Open account</a>`
-    : a ? `<a class="btn sm" href="agreement.html?id=${a.id}">View agreement</a>` : `<a class="btn sm" href="supplier-profile.html?id=${s.id}">Request agreement</a>`;
-  return `<div class="card" style="display:flex;flex-direction:column">
-    <div class="row between"><span class="chip">${u.esc(S.CATEGORY_LABELS[s.category] || s.category)}</span>${status}</div>
-    <h3 style="margin-top:12px"><a href="supplier-profile.html?id=${s.id}" style="color:inherit;text-decoration:none">${u.esc(s.name)}</a>${ui.demoTag(s)}</h3>
-    <p class="small muted" style="flex:1">${u.esc(s.description || '')}<br>${u.esc((s.products || []).join(' · '))}</p>
-    <div class="small muted" style="margin-bottom:10px">Default limits: up to ${s.defaults.maxDays} days · invoices up to ${u.fmtRM(s.defaults.maxAmount, { dec: 0 })}</div>
-    <div class="row">${btn}<a class="btn sm ghost" href="supplier-profile.html?id=${s.id}">Profile</a></div></div>`;
+  const active = S.isActive(a);
+  const status = active ? `<span class="chip green">${ICON_TICK}<span>Agreement active</span></span>`
+    : a ? `<span class="chip orange"><span>${a.status === 'draft' ? 'Draft agreement' : 'Agreement pending'}</span></span>`
+      : '<span class="chip grey"><span>No agreement</span></span>';
+  const terms = active
+    ? `Your terms: up to ${a.maxDays} extra days · invoices up to ${money(a.maxAmount)}`
+    : `Default terms: up to ${s.defaults.maxDays} extra days · invoices up to ${money(s.defaults.maxAmount)}`;
+  const profile = `supplier-profile.html?id=${s.id}`;
+  const actions = active
+    ? `<a class="btn sm secondary" href="supplier-account.html?id=${s.id}"><span>Open account</span>${ICON_ARROW}</a><a class="mkt-link" href="${profile}">View profile</a>`
+    : a ? `<a class="btn sm" href="agreement.html?id=${a.id}">View agreement</a><a class="btn sm secondary" href="${profile}">View profile</a>`
+      : `<a class="btn sm" href="${profile}"><span>Request agreement</span>${ICON_PLUS}</a><a class="btn sm secondary" href="${profile}">View profile</a>`;
+  const blurb = [s.description, ...(s.products || []).slice(0, 2)].filter(Boolean).map(u.esc).join(' · ');
+  return `<div class="card sup-card">
+    <div class="sup-top"><span class="chip sup-cat">${ICONS[s.category] || ICONS.packaging}<span>${u.esc(label(s.category))}</span></span>${status}</div>
+    <div class="sup-id">
+      <span class="sup-avatar" aria-hidden="true">${u.esc(initials(s.name))}</span>
+      <span class="sup-tick" title="${SSM_NOTE}" aria-label="${SSM_NOTE}" role="img">${ICON_TICK}</span>
+      <h3><a href="${profile}">${u.esc(s.name)}</a>${ui.demoTag(s)}</h3>
+    </div>
+    <p class="sup-desc">${blurb}</p>
+    <div class="sup-terms">${ICON_CAL}<span>${terms}</span></div>
+    <div class="sup-actions">${actions}</div>
+  </div>`;
 }
 
+const all = S.suppliers();
+const isMine = (s) => S.isActive(S.agreementBetween(me.id, s.id));
+document.getElementById('count').textContent = `${all.length} suppliers active`;
+
+// Recommended: suppliers Sarah has no agreement with, in categories related to what she buys.
 const rec = S.recommendedFor(me.id);
 if (rec.length) {
-  const bought = [...new Set(S.agreementsFor(me.id).map((a) => S.CATEGORY_LABELS[S.biz(a.supplierId).category].toLowerCase()))];
-  document.getElementById('rec').innerHTML = `<h2 style="font-size:1.2rem">Recommended for you</h2>
-    <p class="small muted">Based on what you already buy (${u.esc(bought.slice(0, 4).join(', '))}).</p>
+  const bought = [...new Set(S.agreementsFor(me.id).filter(S.isActive).map((a) => label(S.biz(a.supplierId).category).toLowerCase()))];
+  document.getElementById('rec').innerHTML = `<h2 class="mkt-h2">Recommended for you</h2>
+    ${bought.length ? `<p class="small muted mkt-why">Based on what you already buy (${u.esc(bought.join(', '))}).</p>` : ''}
     <div class="grid grid-3">${rec.slice(0, 3).map(card).join('')}</div>`;
 }
 
-const cats = [...new Set(S.suppliers().map((s) => s.category))];
-document.getElementById('cat').innerHTML = '<option value="">All industries & products</option>' + cats.map((c) => `<option value="${c}">${S.CATEGORY_LABELS[c] || c}</option>`).join('');
-document.getElementById('chips').innerHTML = ['all', 'active', 'none'].map((k, n) => `<button class="chip ${n === 0 ? 'blue' : ''}" data-f="${k}" style="cursor:pointer">${{ all: 'All suppliers', active: 'With agreement', none: 'Without agreement' }[k]}</button>`).join('');
+const cats = [...new Set(all.map((s) => s.category))];
+document.getElementById('cat').innerHTML = '<option value="">All industries & products</option>' + cats.map((c) => `<option value="${c}">${u.esc(label(c))}</option>`).join('');
+
+const counts = { all: all.length, active: all.filter(isMine).length };
+counts.none = counts.all - counts.active;
+const NAMES = { all: 'All suppliers', active: 'With agreement', none: 'Without agreement' };
+document.getElementById('chips').innerHTML = ['all', 'active', 'none'].map((k, n) =>
+  `<button type="button" class="chip ${n === 0 ? 'blue' : ''}" data-f="${k}" aria-pressed="${n === 0}">${NAMES[k]} (${counts[k]})</button>`).join('');
 let filter = 'all';
 
 function render() {
   const q = document.getElementById('q').value.trim().toLowerCase();
   const c = document.getElementById('cat').value;
-  const list = S.suppliers().filter((s) => {
+  const list = all.filter((s) => {
     if (c && s.category !== c) return false;
-    const hay = [s.name, s.description, ...(s.products || []), S.CATEGORY_LABELS[s.category]].join(' ').toLowerCase();
+    const hay = [s.name, s.description, ...(s.products || []), label(s.category)].join(' ').toLowerCase();
     if (q && !hay.includes(q)) return false;
-    const act = S.isActive(S.agreementBetween(me.id, s.id));
+    const act = isMine(s);
     if (filter === 'active' && !act) return false;
     if (filter === 'none' && act) return false;
     return true;
@@ -76,7 +138,7 @@ document.getElementById('cat').addEventListener('change', render);
 document.getElementById('chips').addEventListener('click', (e) => {
   const b = e.target.closest('[data-f]'); if (!b) return;
   filter = b.dataset.f;
-  document.querySelectorAll('[data-f]').forEach((x) => x.classList.toggle('blue', x === b));
+  document.querySelectorAll('[data-f]').forEach((x) => { x.classList.toggle('blue', x === b); x.setAttribute('aria-pressed', x === b); });
   render();
 });
 render();
