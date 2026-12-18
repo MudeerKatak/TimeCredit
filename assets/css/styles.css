@@ -497,3 +497,56 @@ body.landing { position: relative; background: #fff; }
 @media (max-width: 600px) {
   .mkt-select { flex: 1 1 100%; }
 }
+/* ---------- Supplier dashboard (app/supplier-dashboard.html) ---------- */
+.sd-active { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+.sd-active .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 3px rgba(22, 163, 74, .15); }
+/* Wide screens: main column (~65%) and sidebar (~35%). */
+.sd-layout { display: grid; grid-template-columns: minmax(0, 65fr) minmax(0, 35fr); gap: 24px; align-items: start; margin-top: 28px; }
+.sd-kpis { margin-top: 12px; }
+.sd-main, .sd-side { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
+.sd-h2 { font-size: 1.2rem; margin: 0 0 12px; }
+.sd-card-title { font-size: 1.1rem; margin: 0 0 8px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.kpi { position: relative; display: flex; flex-direction: column; padding: 16px; }
+.kpi .stat-label { padding-right: 24px; }
+.kpi .stat-value { font-size: 1.55rem; }
+.kpi-icon { position: absolute; top: 14px; right: 14px; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+.card.green .kpi-icon { color: var(--green); }
+.card.orange .kpi-icon { color: var(--orange); }
+.kpi-foot { margin-top: auto; padding-top: 10px; border-top: 1px solid rgba(15, 23, 42, .08); font-size: .75rem; color: var(--muted); }
+.kpi .stat-sub + .kpi-foot { margin-top: 10px; }
+.kpi .bar { margin-top: 10px; }
+.kpi-barfoot { margin-top: 6px; font-size: .75rem; color: var(--muted); }
+@media (min-width: 601px) { .kpi .stat-sub, .kpi-barfoot, .sd-line { white-space: nowrap; } }
+.sd-req { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.sd-req-main { min-width: 0; flex: 1; }
+.sd-req-side { flex: none; width: 230px; }
+.sd-table td, .sd-table th { vertical-align: middle; }
+/* Number fields with a unit inside the box ("days", "RM"). */
+.affix { display: flex; align-items: stretch; border: 1px solid var(--line); border-radius: 8px; background: #fff; overflow: hidden; }
+.affix:focus-within { outline: 2px solid #93C5FD; border-color: var(--blue); }
+.affix input[type=number] { border: 0; border-radius: 0; flex: 1; min-width: 0; outline: none; }
+.affix input[type=number]:focus { outline: none; }
+.affix-pre, .affix-suf { display: flex; align-items: center; padding: 0 10px; font-size: .85rem; color: var(--muted); background: var(--bg-2); white-space: nowrap; }
+.affix-pre { border-right: 1px solid var(--line); }
+.affix-suf { border-left: 1px solid var(--line); }
+@media (max-width: 860px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+/* Narrow screens: one column in this order: KPIs, extension requests, invoices, wallet, agreement requests, default limits, recent activity. */
+@media (max-width: 1000px) {
+  .sd-layout { display: flex; flex-direction: column; gap: 28px; }
+  .sd-main, .sd-side { display: contents; }
+  .sd-ext { order: 2; } .sd-inv { order: 3; } .sd-wallet { order: 4; }
+  .sd-agr { order: 5; } .sd-limits { order: 6; } .sd-recent { order: 7; }
+}
+@media (max-width: 600px) {
+  .kpi-grid { gap: 10px; }
+  .kpi { padding: 14px; }
+  .kpi .stat-value { font-size: 1.3rem; }
+  .sd-req { flex-direction: column; }
+  .sd-req-side { width: 100%; }
+}
+/* Request extra time: credit shortfall breakdown (app/extend.html) */
+.short-box { margin-top: 8px; padding: 10px 12px; background: rgba(255, 255, 255, .6); border-radius: 8px; display: grid; gap: 4px; color: var(--text); }
+.short-box .short-total { border-top: 1px solid rgba(15, 23, 42, .1); padding-top: 6px; margin-top: 2px; }

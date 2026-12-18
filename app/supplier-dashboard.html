@@ -33,83 +33,95 @@ function render() {
   const capPct = Math.min(100, Math.round((outstanding / me.capRM) * 100));
   const recent = S.txFor(me.id).slice(0, 6);
 
-  main.innerHTML = `
-    <div class="page-head"><div class="row between">
-      <div><h1>${u.esc(me.name)}${ui.demoTag(me)}</h1><div class="row small"><span class="chip orange">Supplier</span><span class="muted">${u.esc(S.CATEGORY_LABELS[me.category] || '')} · ${u.esc(me.location)}</span></div></div>
-      <a class="btn secondary" href="agreements.html">Agreements</a></div></div>
+  const capAvail = Math.max(0, me.capRM - outstanding);
+  const capUsed = (outstanding / me.capRM) * 100;
+  const ICON = {
+    trend: '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>',
+    alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/>',
+    doc: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+    gauge: '<path d="M4 19h16"/><rect x="5" y="11" width="3" height="6" rx="1"/><rect x="10.5" y="7" width="3" height="10" rx="1"/><rect x="16" y="4" width="3" height="13" rx="1"/>',
+  };
+  const icon = (k) => `<svg class="kpi-icon" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 
-    <div class="grid grid-4" style="margin-top:12px">
-      <div class="card green"><div class="stat-label">Credits wallet</div><div class="stat-value credits">${u.fmtTC(bal.available)}</div><div class="stat-sub">${u.fmtRM(R.creditsToRM(bal.available))} if cashed out</div></div>
-      <div class="card ${reqs.length ? 'orange' : ''}"><div class="stat-label">Requests to approve</div><div class="stat-value">${reqs.length}</div><div class="stat-sub">beyond agreed limits or cap, or without credits</div></div>
-      <div class="card ${toConfirm.length ? 'orange' : ''}"><div class="stat-label">Invoices to confirm</div><div class="stat-value">${toConfirm.length}</div><div class="stat-sub">scanned by your SMEs</div></div>
-      <div class="card"><div class="stat-label">Extensions outstanding</div><div class="stat-value">${u.fmtRM(outstanding, { dec: 0 })}</div><div class="stat-sub">of ${u.fmtRM(me.capRM, { dec: 0 })} total cap</div><div class="bar ${capPct >= 90 ? 'orange' : 'blue'}"><span style="width:${capPct}%"></span></div></div>
-    </div>
+  // Blocks of the page. On wide screens they sit in a main column and a sidebar;
+  // on narrow screens the columns dissolve and the blocks follow the mobile order (see .sd-* in styles.css).
+  const head = `<div class="page-head sd-head"><div class="row between">
+      <div><h1>${u.esc(me.name)}${ui.demoTag(me)}</h1><div class="row small"><span class="chip orange">Supplier</span><span class="muted">${u.esc(S.CATEGORY_LABELS[me.category] || '')} · ${u.esc(me.location)}</span><span class="sd-active"><span class="dot" aria-hidden="true"></span><span>Active account</span></span></div></div>
+      <a class="btn secondary" href="agreements.html">Agreements</a></div></div>`;
 
-    <h2 style="margin-top:32px;font-size:1.3rem">Extension requests</h2>
+  const kpis = `<div class="sd-block sd-kpis kpi-grid">
+      <div class="card green kpi">${icon('trend')}<div class="stat-label">Credits wallet</div><div class="stat-value credits">${u.fmtTC(bal.available)}</div><div class="stat-sub">${u.fmtRM(R.creditsToRM(bal.available))} if cashed out</div><div class="kpi-foot">1,000 TC = RM1</div></div>
+      <div class="card ${reqs.length ? 'orange' : ''} kpi">${icon('alert')}<div class="stat-label">Requests to approve</div><div class="stat-value">${reqs.length}</div><div class="stat-sub">Beyond limits or without credits</div></div>
+      <div class="card ${toConfirm.length ? 'orange' : ''} kpi">${icon('doc')}<div class="stat-label">Invoices to confirm</div><div class="stat-value">${toConfirm.length}</div><div class="stat-sub">Scanned by your SMEs</div></div>
+      <div class="card kpi">${icon('gauge')}<div class="stat-label">Extensions outstanding</div><div class="stat-value">${u.fmtRM(outstanding, { dec: 0 })}</div><div class="stat-sub">of ${u.fmtRM(me.capRM, { dec: 0 })} cap</div><div class="bar ${capPct >= 90 ? 'orange' : 'blue'}"><span style="width:${capPct}%"></span></div>
+        <div class="kpi-barfoot">${u.fmtRM(capAvail, { dec: 0 })} available · ${capUsed.toFixed(1)}% used</div></div>
+    </div>`;
+
+  const ext = `<section class="sd-block sd-ext"><h2 class="sd-h2">Extension requests (${reqs.length})</h2>
     ${reqs.length ? `<div class="stack">${reqs.map((r) => {
       const sme = S.biz(r.smeId), i = S.invoice(r.invoiceId);
-      return `<div class="card"><div class="row between" style="align-items:flex-start">
-        <div><b><a href="sme-profile.html?id=${sme.id}">${u.esc(sme.name)}</a></b>${ui.demoTag(sme)} · ${u.esc(i.number)} · ${u.fmtRM(r.amountRM)}
-          <div class="small muted">Asked ${u.fmtDateTime(r.createdAt)} · due ${u.fmtDate(i.dueDate)} → <b>${u.fmtDate(u.addDays(i.dueDate, r.days))}</b> (+${r.days} days)</div>
+      return `<div class="card sd-req"><div class="sd-req-main">
+          <b><a href="sme-profile.html?id=${sme.id}">${u.esc(sme.name)}</a></b>${ui.demoTag(sme)} · ${u.esc(i.number)} · ${u.fmtRM(r.amountRM)}
+          <div class="small muted sd-line">Asked ${u.fmtDateTime(r.createdAt)}</div>
+          <div class="small muted sd-line">Due ${u.fmtDate(i.dueDate)} → <b>${u.fmtDate(u.addDays(i.dueDate, r.days))}</b> (+${r.days} days)</div>
           <div class="row small" style="margin-top:8px">${r.reasons.map((x) => `<span class="chip ${x.code === 'no_credits' ? 'blue' : 'orange'}">${REASON_CHIPS[x.code] || x.code}</span>`).join('')}</div>
           <ul class="small muted" style="margin:6px 0 0;padding-left:18px">${r.reasons.map((x) => `<li>${u.esc(x.text)}</li>`).join('')}</ul></div>
-        <div style="min-width:240px">
+        <div class="sd-req-side">
           ${r.type === 'no_credit'
             ? `<div class="row between small"><span>Credits used</span><b>None</b></div>
-               <div class="small muted" style="max-width:240px">The SME asked directly under your agreement. You receive no credits if you approve.</div>`
+               <div class="small muted">The SME asked directly under your agreement. You receive no credits if you approve.</div>`
             : `<div class="row between small"><span>Credits used</span><b>${u.fmtTC(r.needed)}</b></div>
           <div class="row between small"><span>TimeCredit fee</span><b>${u.fmtRM(r.feeRM)}</b></div>
           <div class="row between small"><span>You receive</span><b class="credits">${u.fmtTC(r.supplierCredits)}</b></div>`}
           <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn sm danger" data-decline="${r.id}">Decline</button><button class="btn sm green" data-approve="${r.id}">Approve</button></div>
-        </div></div></div>`;
-    }).join('')}</div>` : '<div class="card flat empty">No requests waiting. Requests within your agreements and under your cap are approved automatically.</div>'}
+        </div></div>`;
+    }).join('')}</div>` : '<div class="card flat empty">No requests waiting. Requests within your agreements and under your cap are approved automatically.</div>'}</section>`;
 
-    <div class="grid grid-2 stack-md" style="margin-top:32px;align-items:start">
-      <div>
-        <h2 style="font-size:1.3rem">Invoices to confirm</h2>
-        ${toConfirm.length ? `<div class="table-wrap"><table><thead><tr><th>SME</th><th>Invoice</th><th class="num">Amount</th><th>Due</th><th></th></tr></thead><tbody>
-          ${toConfirm.map((i) => { const sme = S.biz(i.smeId); return `<tr><td>${u.esc(sme.name)}</td><td>${u.esc(i.number)}<div class="small muted">${u.fmtDate(i.issueDate)}</div></td><td class="num">${u.fmtRM(i.amount)}</td><td>${u.fmtDate(i.dueDate)}</td><td><div class="row" style="gap:6px;justify-content:flex-end"><button class="btn sm danger" data-reject="${i.id}">Not genuine</button><button class="btn sm" data-confirm="${i.id}">Confirm</button></div></td></tr>`; }).join('')}
-        </tbody></table></div>` : '<div class="card flat empty">Nothing to confirm.</div>'}
+  const inv = `<section class="sd-block sd-inv"><h2 class="sd-h2">Invoices to confirm (${toConfirm.length})</h2>
+    ${toConfirm.length ? `<div class="table-wrap"><table class="sd-table"><thead><tr><th>SME</th><th>Invoice</th><th class="num">Amount</th><th>Due</th><th></th></tr></thead><tbody>
+      ${toConfirm.map((i) => { const sme = S.biz(i.smeId); return `<tr><td class="nowrap">${u.esc(sme.name)}</td><td>${u.esc(i.number)}<div class="small muted">${u.fmtDate(i.issueDate)}</div></td><td class="num nowrap">${u.fmtRM(i.amount)}</td><td class="nowrap">${u.fmtDate(i.dueDate)}</td><td><div class="row" style="gap:6px;justify-content:flex-end;flex-wrap:nowrap"><button class="btn sm danger nowrap" data-reject="${i.id}">Not genuine</button><button class="btn sm" data-confirm="${i.id}">Confirm</button></div></td></tr>`; }).join('')}
+    </tbody></table></div>` : '<div class="card flat empty">Nothing to confirm.</div>'}</section>`;
 
-        <h2 style="font-size:1.3rem;margin-top:28px">Agreement requests</h2>
-        ${agReqs.length ? `<div class="stack">${agReqs.map((a) => { const sme = S.biz(a.smeId); const what = a.status === 'pending_supplier' ? 'wants a 12-month agreement' : a.proposal ? 'proposed updated terms' : 'asked to renew'; return `<div class="card row between"><div><b>${u.esc(sme.name)}</b>${ui.demoTag(sme)} <span class="muted small">${what}</span><div class="small"><a href="sme-profile.html?id=${sme.id}">View SME profile</a></div></div><a class="btn sm" href="agreement.html?id=${a.id}">Review</a></div>`; }).join('')}</div>` : '<div class="card flat empty">No agreement requests.</div>'}
-      </div>
+  const agr = `<section class="sd-block sd-agr"><h2 class="sd-h2">Agreement requests</h2>
+    ${agReqs.length ? `<div class="stack">${agReqs.map((a) => { const sme = S.biz(a.smeId); const what = a.status === 'pending_supplier' ? 'wants a 12-month agreement' : a.proposal ? 'proposed updated terms' : 'asked to renew'; return `<div class="card row between"><div><b>${u.esc(sme.name)}</b>${ui.demoTag(sme)} <span class="muted small">${what}</span><div class="small"><a href="sme-profile.html?id=${sme.id}">View SME profile</a></div></div><a class="btn sm" href="agreement.html?id=${a.id}">Review</a></div>`; }).join('')}</div>` : '<div class="card flat empty">No agreement requests.</div>'}</section>`;
 
-      <div>
-        <h2 style="font-size:1.3rem">Credits wallet</h2>
-        <div class="card">
-          <p class="small muted">You receive credits when you give an SME extra time. Keep them, or cash them out to your bank. Cashed-out credits are cancelled. 1,000 TC = RM1.</p>
-          <h3 style="font-size:1rem">New credits</h3>
-          ${newLots.length ? newLots.map((l) => `<div class="prow"><div><b class="credits">${u.fmtTC(l.remaining)}</b> <span class="small muted">(${u.fmtRM(R.creditsToRM(l.remaining))})</span><div class="small muted">${u.esc(l.note || '')} · ${u.fmtDate(l.date)}</div></div>
-            <div class="row" style="gap:6px"><button class="btn sm secondary" data-keep="${l.id}">Keep</button><button class="btn sm" data-cash="${l.id}">Cash out to bank</button></div></div>`).join('') : '<div class="small muted">No new credits.</div>'}
-          <div class="divider"></div>
-          <h3 style="font-size:1rem">Kept credits</h3>
-          ${keptLots.length ? keptLots.map((l) => `<div class="prow"><div><b>${u.fmtTC(l.remaining)}</b> <span class="small muted">(${u.fmtRM(R.creditsToRM(l.remaining))})</span><div class="small muted">${u.esc(l.note || '')} · ${u.fmtDate(l.date)}</div></div></div>`).join('')
-            + `<button class="btn sm" style="margin-top:10px" data-cash="${keptLots.map((l) => l.id).join(',')}">Cash out all kept credits</button>` : '<div class="small muted">No kept credits.</div>'}
-          <div class="divider"></div>
-          <div class="small muted">Cash-out account: ${u.esc(me.bank.name)} ${u.esc(me.bank.masked)} (demo) · <a href="profile.html">Change</a></div>
-        </div>
-
-        <h2 style="font-size:1.3rem;margin-top:28px">Default limits</h2>
-        <form class="card" id="limits">
-          <div class="grid grid-2" style="gap:0 16px">
-            <div class="field"><label for="d-days">Most extra days per invoice</label><input id="d-days" type="number" min="1" max="90" value="${me.defaults.maxDays}"></div>
-            <div class="field"><label for="d-amt">Largest invoice you can extend (RM)</label><input id="d-amt" type="number" min="100" step="100" value="${me.defaults.maxAmount}"></div>
-          </div>
-          <div class="field"><label for="d-cap">Total extension cap across all SMEs (RM)</label><input id="d-cap" type="number" min="1000" step="1000" value="${me.capRM}">
-            <div class="hint">Within an agreement but over this cap, requests come to you for manual approval.</div></div>
-          <div class="field"><label class="switch"><input type="checkbox" id="d-part" ${me.defaults.partial ? 'checked' : ''}> Accept partial early payments by default</label></div>
-          <div class="alert info small" style="margin-bottom:12px">Default limits only apply to <b>new</b> agreements. Signed agreements change only when both sides sign an updated version.</div>
-          <button class="btn" type="submit">Save limits</button>
-        </form>
-      </div>
-    </div>
-
-    <h2 style="font-size:1.3rem;margin-top:32px">Recent activity</h2>
+  const recentHTML = `<section class="sd-block sd-recent"><h2 class="sd-h2">Recent activity</h2>
     <div class="card"><ul class="list small">${recent.map((t) => `<li class="row between"><span><b>${u.esc(t.title)}</b><br><span class="muted">${u.esc(t.detail || '')}</span></span><span class="nowrap">${t.tc ? `<span class="${t.tc > 0 ? 'credits' : ''}">${t.tc > 0 ? '+' : ''}${u.fmtTC(t.tc)}</span>` : ''} ${t.rm ? u.fmtRM(t.rm) : ''}<br><span class="muted">${u.fmtDateTime(t.date)}</span></span></li>`).join('') || '<li class="empty">No activity yet.</li>'}</ul>
-      <a class="small" href="transactions.html">Full history</a></div>`;
-}
+      <a class="small" href="transactions.html">Full history</a></div></section>`;
 
+  const wallet = `<section class="sd-block sd-wallet"><div class="card">
+      <h3 class="sd-card-title">Credits wallet &amp; cash-out</h3>
+      <p class="small muted">You receive credits when you give an SME extra time. Keep them, or cash them out to your bank. Cashed-out credits are cancelled. 1,000 TC = RM1.</p>
+      <h3 style="font-size:1rem">New credits</h3>
+      ${newLots.length ? newLots.map((l) => `<div class="prow"><div><b class="credits">${u.fmtTC(l.remaining)}</b> <span class="small muted">(${u.fmtRM(R.creditsToRM(l.remaining))})</span><div class="small muted">${u.esc(l.note || '')} · ${u.fmtDate(l.date)}</div></div>
+        <div class="row" style="gap:6px"><button class="btn sm secondary" data-keep="${l.id}">Keep</button><button class="btn sm" data-cash="${l.id}">Cash out to bank</button></div></div>`).join('') : '<div class="small muted">No new credits.</div>'}
+      <div class="divider"></div>
+      <h3 style="font-size:1rem">Kept credits</h3>
+      ${keptLots.length ? keptLots.map((l) => `<div class="prow"><div><b>${u.fmtTC(l.remaining)}</b> <span class="small muted">(${u.fmtRM(R.creditsToRM(l.remaining))})</span><div class="small muted">${u.esc(l.note || '')} · ${u.fmtDate(l.date)}</div></div></div>`).join('')
+        + `<button class="btn sm" style="margin-top:10px" data-cash="${keptLots.map((l) => l.id).join(',')}">Cash out all kept credits</button>` : '<div class="small muted">No kept credits.</div>'}
+      <div class="divider"></div>
+      <div class="small muted">Cash-out account: ${u.esc(me.bank.name)} ${u.esc(me.bank.masked)} (demo) · <a href="profile.html">Change</a></div>
+    </div></section>`;
+
+  const limits = `<section class="sd-block sd-limits"><form class="card" id="limits">
+      <h3 class="sd-card-title">Default limits</h3>
+      <div class="grid grid-2" style="gap:0 16px">
+        <div class="field"><label for="d-days">Most extra days per invoice</label><div class="affix"><input id="d-days" type="number" min="1" max="90" value="${me.defaults.maxDays}"><span class="affix-suf">days</span></div></div>
+        <div class="field"><label for="d-amt">Largest invoice you can extend (RM)</label><div class="affix"><span class="affix-pre">RM</span><input id="d-amt" type="number" min="100" step="100" value="${me.defaults.maxAmount}"></div></div>
+      </div>
+      <div class="field"><label for="d-cap">Total extension cap across all SMEs (RM)</label><div class="affix"><span class="affix-pre">RM</span><input id="d-cap" type="number" min="1000" step="1000" value="${me.capRM}"></div>
+        <div class="hint">Within an agreement but over this cap, requests come to you for manual approval.</div></div>
+      <div class="field"><label class="switch"><input type="checkbox" id="d-part" ${me.defaults.partial ? 'checked' : ''}> Accept partial early payments by default</label></div>
+      <div class="alert info small" style="margin-bottom:12px">Default limits only apply to <b>new</b> agreements. Signed agreements change only when both sides sign an updated version.</div>
+      <button class="btn" type="submit">Save limits</button>
+    </form></section>`;
+
+  main.innerHTML = `${head}${kpis}
+    <div class="sd-layout">
+      <div class="sd-main">${ext}${inv}${agr}${recentHTML}</div>
+      <aside class="sd-side">${wallet}${limits}</aside>
+    </div>`;
+}
 main.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-approve],[data-decline],[data-confirm],[data-reject],[data-keep],[data-cash]');
   if (!b) return;

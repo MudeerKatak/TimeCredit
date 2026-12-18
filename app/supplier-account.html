@@ -77,7 +77,8 @@ function render() {
     <div class="grid grid-3">
       <div class="card"><div class="stat-label">Payable</div><div class="stat-value">${u.fmtRM(payable)}</div><div class="stat-sub">${open.length} open invoice${open.length === 1 ? '' : 's'}</div></div>
       <div class="card green"><div class="stat-label">Credits you can use here</div><div class="stat-value credits">${u.fmtTC(usable)}</div>
-        ${canBuy.length ? `<ul class="stat-sub buy-list">${canBuy.join('')}</ul>` : '<div class="stat-sub">Your balance minus credits earned from this supplier.</div>'}</div>
+        ${canBuy.length ? `<ul class="stat-sub buy-list">${canBuy.join('')}</ul>` : '<div class="stat-sub">Your balance minus credits earned from this supplier.</div>'}
+        ${funded > 0 ? `<div class="small muted" style="margin-top:8px">${u.fmtTC(funded)} earned here can only be used with other suppliers.</div>` : ''}</div>
       ${lastExt ? `<div class="card blue"><div class="stat-label">New due date</div><div class="stat-value">${u.fmtDate(lastExt.dueDate)}</div><div class="stat-sub">${u.esc(lastExt.number)}, was ${u.fmtDate(lastExt.originalDueDate)}</div></div>` : `<div class="card flat"><div class="stat-label">New due date</div><div class="stat-sub" style="margin-top:8px">Shown here after you extend an invoice.</div></div>`}
     </div>
     ${timeline}

@@ -45,7 +45,7 @@ if (!i || i.smeId !== me.id) {
           <div class="divider"></div>
           <h3 style="font-size:1rem">Your agreement with ${u.esc(s.name)}</h3>
           ${a ? `${ui.agreementTerms(a)}
-            <p class="small muted" style="margin:8px 0 0">Within these limits (and under the supplier's total cap), requests are approved instantly. Beyond them, the supplier decides.</p>`
+            <p class="small muted" style="margin:8px 0 0">Extension requests are subject to supplier approval based on the agreed terms and limits.</p>`
             : `<div class="alert warn small">No active agreement. <a href="supplier-profile.html?id=${s.id}">Request one</a></div>`}
         </div>
         <div class="stack">
@@ -55,8 +55,8 @@ if (!i || i.smeId !== me.id) {
               <div><div class="stat-label">Usable with this supplier</div><div class="stat-value credits" id="o-usable"></div><div class="stat-sub">excludes credits ${u.esc(s.name)} funded</div></div>
             </div>
             <div class="divider"></div>
-            <div class="row between small"><span>TimeCredit fee (8%, at least 5,000 TC)</span><b id="o-fee"></b></div>
-            <div class="row between small" style="margin-top:6px"><span>${u.esc(s.name)} receives</span><b id="o-sup"></b></div>
+            <div class="row between small"><span>TimeCredit fee (if approved) <span class="muted">8%, at least 5,000 TC</span></span><b id="o-fee"></b></div>
+            <div class="row between small" style="margin-top:6px"><span>Supplier would receive</span><b id="o-sup"></b></div>
             <div class="small muted" style="margin-top:6px">The fee comes out of the credits the supplier receives. You pay nothing extra.</div>
           </div>
           ${ui.fundedNote(s, S.fundedBy(me.id, s.id), { small: true })}
@@ -76,14 +76,40 @@ if (!i || i.smeId !== me.id) {
       $('o-fee').textContent = u.fmtTC(p.feeCredits);
       $('o-sup').textContent = p.aboveMinimum ? u.fmtTC(p.supplierCredits) : '–';
       const box = p.outcome === 'instant'
-        ? `<div class="alert ok"><b>Approved instantly</b><br>This is within your agreement and the supplier's cap.</div>`
+        ? `<div class="alert ok"><b>Eligible for supplier approval</b><br>This request is within your agreement terms and will be submitted to the supplier for approval.</div>`
         : p.outcome === 'manual'
           ? `<div class="alert orange"><b>Needs ${u.esc(s.name)}'s approval</b><ul style="margin:6px 0 0;padding-left:18px">${p.reasons.map((r) => `<li>${u.esc(r.text)}</li>`).join('')}</ul><span class="small">Your credits will be held until the supplier decides.</span></div>`
-          : `<div class="alert danger"><b>Can't send this request</b><ul style="margin:6px 0 0;padding-left:18px">${p.reasons.map((r) => `<li>${u.esc(r.text)}</li>`).join('')}</ul></div>`;
+          : blockedBox(p);
       $('decision').innerHTML = box;
       $('next').disabled = p.outcome === 'blocked';
     }
+    // Blocked: other reasons stay as a list; a credit shortfall is shown as a breakdown with a suggested number of days.
+    function blockedBox(p) {
+      const short = p.reasons.some((r) => r.code === 'not_enough' || r.code === 'own_credits');
+      const others = p.reasons.filter((r) => r.code !== 'not_enough' && r.code !== 'own_credits');
+      let html = `<div class="alert danger"><b>Can't send this request</b>`;
+      if (others.length) html += `<ul style="margin:6px 0 0;padding-left:18px">${others.map((r) => `<li>${u.esc(r.text)}</li>`).join('')}</ul>`;
+      if (short) {
+        // Largest whole number of days the usable credits cover: usable ÷ unpaid amount, rounded down.
+        const n = Math.floor(p.usable / p.amountRM);
+        const fits = n >= 1 && R.extension(p.amountRM, n).aboveMinimum; // must use more than 5,000 TC (the minimum fee)
+        html += `<div class="short-box">
+            <div class="row between small"><span>Credits needed</span><b>${u.fmtTC(p.needed)}</b></div>
+            <div class="row between small"><span>Usable credits</span><b>${u.fmtTC(p.usable)}</b></div>
+            ${p.funded > 0 ? `<div class="small muted">${u.fmtTC(p.funded)} earned from ${u.esc(s.name)} can't be used with ${u.esc(s.name)}</div>` : ''}
+            <div class="row between small short-total"><span>Short by</span><b>${u.fmtTC(p.needed - p.usable)}</b></div>
+          </div>
+          ${fits ? `<div class="row between" style="margin-top:10px;align-items:center"><span class="small">Your usable credits cover up to ${n} extra ${n === 1 ? 'day' : 'days'} on this invoice.</span><button type="button" class="btn sm" data-use-days="${n}">Use ${n} ${n === 1 ? 'day' : 'days'} instead</button></div>` : ''}`;
+      }
+      return html + '</div>';
+    }
     $('days').addEventListener('input', calc);
+    $('decision').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-use-days]');
+      if (!b) return;
+      $('days').value = b.dataset.useDays;
+      calc();
+    });
     $('next').addEventListener('click', step2);
     calc();
   }
@@ -96,10 +122,10 @@ if (!i || i.smeId !== me.id) {
         <table style="margin-top:8px">
           <tbody>
             <tr><td>Credits used</td><td class="num"><b>${u.fmtTC(p.needed)}</b></td></tr>
-            <tr><td>${u.esc(s.name)} receives</td><td class="num"><b>${u.fmtTC(p.supplierCredits)}</b></td></tr>
-            <tr><td>TimeCredit fee <span class="muted small">8% of ${u.fmtTC(p.needed)}${p.needed * 0.08 < 5000 ? ', minimum 5,000 TC applies' : ''}</span></td><td class="num"><b>${u.fmtTC(p.feeCredits)}</b></td></tr>
+            <tr><td>Supplier would receive</td><td class="num"><b>${u.fmtTC(p.supplierCredits)}</b></td></tr>
+            <tr><td>TimeCredit fee (if approved) <span class="muted small">8% of ${u.fmtTC(p.needed)}${p.needed * 0.08 < 5000 ? ', minimum 5,000 TC applies' : ''}</span></td><td class="num"><b>${u.fmtTC(p.feeCredits)}</b></td></tr>
             <tr><td>Invoice due date</td><td class="num">${u.fmtDate(i.dueDate)} → <b>${u.fmtDate(p.newDueDate)}</b></td></tr>
-            <tr><td>Approval</td><td class="num">${p.outcome === 'instant' ? '<span class="chip green">Instant</span>' : '<span class="chip orange">Supplier decides</span>'}</td></tr>
+            <tr><td>Approval</td><td class="num">${p.outcome === 'instant' ? '<span class="chip green">Subject to supplier approval</span>' : '<span class="chip orange">Supplier decides</span>'}</td></tr>
           </tbody>
         </table>
         <p class="small muted" style="margin-top:12px">You pay nothing extra: the fee is taken from the credits the supplier receives. The invoice amount stays ${u.fmtRM(p.amountRM)}.</p>

@@ -139,11 +139,12 @@ function renderCredits() {
   panel('credits').innerHTML = `
     <div class="grid grid-2">
       <div class="card">
-        <div class="stat-label">Time Credits balance</div>
+        <div class="stat-label">Available Time Credits balance</div>
         <div class="stat-value credits">${u.fmtTC(bal.available)}</div>
         <div class="stat-sub">Available to use for extra days with your suppliers</div>
+        <div class="small muted" style="margin-top:4px">1,000 TC = RM1</div>
         ${bal.held ? `<div class="small" style="margin-top:6px"><span class="chip orange">${u.fmtTC(bal.held)} on hold</span> for requests waiting for approval</div>` : ''}
-        <p class="small muted" style="margin:12px 0 0">Credits are used for payment extensions and can't be withdrawn as cash.</p>
+        <p class="small muted" style="margin:12px 0 0">You can't cash out credits. Suppliers who receive them can.</p>
         <div class="divider"></div>
         <div class="small muted">Earn: 1 TC for every RM1 you pay, for each day early · Spend: 1 TC for every RM1 of the invoice, for each extra day</div>
       </div>
